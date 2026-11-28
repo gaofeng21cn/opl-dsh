@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
-import type { OplFlowAvailability } from '../contracts/index.ts'
+import { basename, dirname, join, resolve } from 'node:path'
+import type { OplFlowAvailability, OplFlowUiResourceEnvelope } from '../contracts/index.ts'
 
 export interface ProbeOplFlowOptions {
   configPath?: string | undefined
@@ -250,4 +250,71 @@ export async function runOplFlowContribution<T = Record<string, unknown>>(
     }
   }
   return parsed as T
+}
+
+export async function readOplFlowUiResource(
+  options: ProbeOplFlowOptions = {},
+): Promise<OplFlowUiResourceEnvelope> {
+  const avail = await probeOplFlowControlPlane(options)
+  if (!avail.available || !avail.scriptPath) {
+    return {
+      ok: false,
+      state: 'unavailable',
+      reason: avail.reason ?? 'OPL Flow control plane is unavailable',
+    }
+  }
+  const packageRoot = resolve(dirname(avail.scriptPath), '..')
+  const htmlPath = join(packageRoot, 'decision-dashboard', 'index.html')
+  if (!(await isRegularFile(htmlPath))) {
+    return {
+      ok: false,
+      state: 'unavailable',
+      reason: 'Canonical OPL Flow decision-dashboard/index.html is missing',
+    }
+  }
+  let version = '0.1.98'
+  for (const manifestPath of [
+    join(packageRoot, 'opl-package.json'),
+    join(packageRoot, 'decision-dashboard', 'package.json'),
+  ]) {
+    try {
+      const parsed = JSON.parse(await readFile(manifestPath, 'utf8')) as {
+        identity?: { version?: unknown }
+        version?: unknown
+      }
+      const candidate = parsed.identity?.version ?? parsed.version
+      if (typeof candidate === 'string' && candidate.trim()) {
+        version = candidate.trim()
+        break
+      }
+    } catch {
+      // ignore missing manifest candidate
+    }
+  }
+  try {
+    const rawHtml = await readFile(htmlPath, 'utf8')
+    const text = rawHtml.replace('"__OPL_FLOW_INSTALLED_VERSION__"', JSON.stringify(version))
+    return {
+      ok: true,
+      state: 'ready',
+      data: {
+        uri: 'ui://opl-flow/decision-dashboard.html',
+        mimeType: 'text/html;profile=mcp-app',
+        version,
+        text,
+        _meta: {
+          ui: {
+            prefersBorder: true,
+            csp: { connectDomains: [], resourceDomains: [] },
+          },
+        },
+      },
+    }
+  } catch (error) {
+    return {
+      ok: false,
+      state: 'error',
+      reason: error instanceof Error ? error.message : String(error),
+    }
+  }
 }

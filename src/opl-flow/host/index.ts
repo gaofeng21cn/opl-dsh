@@ -8,9 +8,11 @@ import type {
   OplFlowSendRequest,
   OplFlowServiceRequest,
   OplFlowTickRequest,
+  OplFlowUiResourceEnvelope,
 } from '../contracts/index.ts'
 import {
   probeOplFlowControlPlane,
+  readOplFlowUiResource,
   runOplFlowContribution,
   type ProbeOplFlowOptions,
 } from './probe.ts'
@@ -34,6 +36,11 @@ export class OplFlowService extends TypertRemoteService {
   @Remote('availability')
   availability(): Promise<OplFlowAvailability> {
     return probeOplFlowControlPlane(this.probeOptions)
+  }
+
+  @Remote('uiResource')
+  uiResource(): Promise<OplFlowUiResourceEnvelope> {
+    return readOplFlowUiResource(this.probeOptions)
   }
 
   @Remote('dashboard')
