@@ -140,6 +140,11 @@ export interface OplFlowSendRequest {
   title?: string | undefined
   executor?: OplFlowCarrier | undefined
   execution_mode?: 'active' | 'backlog' | undefined
+  session_ref?: string | undefined
+  priority?: number | undefined
+  bridge?: 'auto' | 'codex' | 'antigravity' | 'dsh' | 'none' | undefined
+  discover_sessions?: boolean | undefined
+  request_id?: string | undefined
   now?: boolean | undefined
 }
 
@@ -150,13 +155,32 @@ export interface OplFlowApproveRequest {
 }
 
 export interface OplFlowTickRequest {
+  bridge?: 'auto' | 'codex' | 'antigravity' | 'dsh' | 'none' | undefined
+  discover_sessions?: boolean | undefined
   dry_run?: boolean | undefined
 }
 
 export interface OplFlowServiceRequest {
   action: 'status' | 'up' | 'down'
-  bridge?: 'auto' | 'codex' | 'antigravity' | undefined
+  bridge?: 'auto' | 'codex' | 'antigravity' | 'dsh' | undefined
+  interval_seconds?: number | undefined
+  dry_run?: boolean | undefined
   confirmed?: boolean | undefined
+}
+
+export interface OplFlowActionResultDetail {
+  message?: string | undefined
+  action?: string | undefined
+  bead_id?: string | undefined
+  event_id?: string | undefined
+  installed?: boolean | undefined
+  running?: boolean | undefined
+  status?: string | undefined
+  bridge?: string | undefined
+  wake_agent?: boolean | undefined
+  hook_invoked?: boolean | undefined
+  emitted_events?: number | undefined
+  turn_count?: number | undefined
 }
 
 export interface OplFlowActionResult {
@@ -166,4 +190,47 @@ export interface OplFlowActionResult {
   action?: string | undefined
   state?: string | undefined
   bridge?: string | undefined
+  result?: OplFlowActionResultDetail | undefined
+  error?: { code?: string | undefined; message?: string | undefined } | undefined
+}
+
+export interface OplFlowUiResource {
+  uri: string
+  mimeType: string
+  version?: string | undefined
+  text: string
+  _meta?:
+    | {
+        ui?:
+          | {
+              prefersBorder?: boolean | undefined
+              csp?:
+                | {
+                    connectDomains?: string[] | undefined
+                    resourceDomains?: string[] | undefined
+                    frameDomains?: string[] | undefined
+                  }
+                | undefined
+            }
+          | undefined
+      }
+    | undefined
+}
+
+export interface OplFlowUiResourceEnvelope {
+  ok: boolean
+  state: 'ready' | 'unavailable' | 'error'
+  reason?: string | undefined
+  data?: OplFlowUiResource | undefined
+}
+
+export interface OplFlowHostNavigationIntent {
+  schema: 'opl_flow_host_navigation_intent.v1'
+  jump_mode: OplFlowJumpMode
+  execution_carrier?: string | null | undefined
+  bead_id?: string | null | undefined
+  session_ref?: string | null | undefined
+  session_id?: string | null | undefined
+  thread_id?: string | null | undefined
+  workspace_path?: string | null | undefined
 }

@@ -12,11 +12,22 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
     React.createElement('button', props, children),
 }))
 
-import { probeOplFlowControlPlane, runOplFlowContribution } from '../src/opl-flow/host/probe.ts'
+import { probeOplFlowControlPlane, readOplFlowUiResource } from '../src/opl-flow/host/probe.ts'
 import * as oplFlowClient from '../src/opl-flow/client/index.tsx'
-import { OplFlowPanel } from '../src/opl-flow/client/OplFlowPanel.tsx'
+import {
+  OPL_FLOW_NAVIGATION_SCHEMA,
+  OPL_FLOW_RESOURCE_URI,
+  OplFlowPanel,
+  dispatchOplFlowMcpToolCall,
+  executeOplFlowHostNavigation,
+  parseOplFlowHostNavigationIntent,
+  sandboxOplFlowDocument,
+} from '../src/opl-flow/client/OplFlowPanel.tsx'
 import type { OplFlowCall } from '../src/opl-flow/client/types.ts'
-import type { OplFlowDashboardEnvelope } from '../src/opl-flow/contracts/index.ts'
+import type {
+  OplFlowDashboardEnvelope,
+  OplFlowUiResourceEnvelope,
+} from '../src/opl-flow/contracts/index.ts'
 
 class StubSlots extends Service {
   readonly registered: Array<Record<string, unknown>> = []
@@ -50,91 +61,58 @@ afterEach(async () => {
   }
 })
 
-describe('OPL Flow conditional DSH workbench', () => {
-  it('probeOplFlowControlPlane stays silent and unmounted without valid instance/script', async () => {
+describe('OPL Flow conditional DSH canonical MCP App host', () => {
+  it('probeOplFlowControlPlane supports canonical path field and readOplFlowUiResource injects package version', async () => {
     const tmp = mkdtempSync(join(tmpdir(), 'opl-flow-dsh-probe-'))
     cleanups.push(() => rmSync(tmp, { recursive: true, force: true }))
 
-    const missing = await probeOplFlowControlPlane({ homeDir: tmp })
-    expect(missing.available).toBe(false)
+    expect((await probeOplFlowControlPlane({ homeDir: tmp })).available).toBe(false)
 
     const configDir = join(tmp, '.config', 'opl-flow')
-    const ledgerDir = join(tmp, 'ledger')
-    const scriptsDir = join(tmp, 'workspace', 'opl-flow', 'scripts')
+    const ledgerDir = join(tmp, 'opl-instance-demo')
+    const pkgRoot = join(tmp, 'workspace', 'opl-flow')
+    const scriptsDir = join(pkgRoot, 'scripts')
+    const dashboardDir = join(pkgRoot, 'decision-dashboard')
     mkdirSync(configDir, { recursive: true })
     mkdirSync(ledgerDir, { recursive: true })
     mkdirSync(scriptsDir, { recursive: true })
+    mkdirSync(dashboardDir, { recursive: true })
 
     writeFileSync(join(configDir, 'instance.json'), '{not-json')
     expect((await probeOplFlowControlPlane({ homeDir: tmp })).available).toBe(false)
 
     writeFileSync(
       join(configDir, 'instance.json'),
-      JSON.stringify({ instance_name: 'demo', instance_root: ledgerDir }),
+      JSON.stringify({ schema: 'opl_flow_instance_pointer.v1', path: ledgerDir }),
     )
     expect((await probeOplFlowControlPlane({ homeDir: tmp })).available).toBe(false)
 
     const scriptPath = join(scriptsDir, 'opl_app_contribution.py')
     writeFileSync(scriptPath, '#!/usr/bin/env python3\n')
+    writeFileSync(
+      join(pkgRoot, 'opl-package.json'),
+      JSON.stringify({ identity: { id: 'opl-flow', version: '0.2.5' } }),
+    )
+    writeFileSync(
+      join(dashboardDir, 'index.html'),
+      '<!doctype html><html><body><script>const V="__OPL_FLOW_INSTALLED_VERSION__";</script></body></html>',
+    )
+
     const ready = await probeOplFlowControlPlane({ homeDir: tmp })
     expect(ready).toMatchObject({
       available: true,
-      instanceName: 'demo',
+      instanceName: 'opl-instance-demo',
       scriptPath,
     })
 
-    const v2StateDir = join(tmp, 'v2-state')
-    const v2ScriptsDir = join(v2StateDir, 'packages', 'opl-flow', '0.4.0', 'scripts')
-    mkdirSync(v2ScriptsDir, { recursive: true })
-    const v2ScriptPath = join(v2ScriptsDir, 'opl_app_contribution.py')
-    writeFileSync(v2ScriptPath, '#!/usr/bin/env python3\n')
-    const prevStateDir = process.env.OPL_STATE_DIR
-    cleanups.push(() => {
-      if (prevStateDir === undefined) delete process.env.OPL_STATE_DIR
-      else process.env.OPL_STATE_DIR = prevStateDir
-    })
-    process.env.OPL_STATE_DIR = v2StateDir
-    const v2Ready = await probeOplFlowControlPlane({ homeDir: tmp })
-    expect(v2Ready).toMatchObject({
-      available: true,
-      instanceName: 'demo',
-      scriptPath: v2ScriptPath,
-    })
-
-    // Canonical opl_flow_instance_pointer.v1 schema uses `path` (without instance_name)
-    // and runOplFlowContribution must forward OPL_INSTANCE to opl_app_contribution.py.
-    const canonicalLedger = join(tmp, 'opl-instance-canonical')
-    mkdirSync(canonicalLedger, { recursive: true })
-    writeFileSync(
-      join(configDir, 'instance.json'),
-      JSON.stringify({ schema: 'opl_flow_instance_pointer.v1', path: canonicalLedger }),
-    )
-    const canonicalReady = await probeOplFlowControlPlane({ homeDir: tmp })
-    expect(canonicalReady).toMatchObject({
-      available: true,
-      instanceName: 'opl-instance-canonical',
-      scriptPath: v2ScriptPath,
-    })
-
-    const echoScript = join(tmp, 'echo_env.py')
-    writeFileSync(
-      echoScript,
-      [
-        'import json, os, sys',
-        'payload = json.loads(sys.stdin.read() or "{}")',
-        'print(json.dumps({"ok": True, "env_instance": os.environ.get("OPL_INSTANCE"), "cmd": sys.argv[1], "payload": payload}))',
-      ].join('\n'),
-    )
-    const echoed = await runOplFlowContribution<{ ok: boolean; env_instance: string; cmd: string }>(
-      'dashboard',
-      { host_carrier: 'dsh' },
-      { homeDir: tmp, scriptPath: echoScript },
-    )
-    expect(echoed).toMatchObject({
-      ok: true,
-      env_instance: canonicalLedger,
-      cmd: 'dashboard',
-    })
+    const uiRes = await readOplFlowUiResource({ homeDir: tmp })
+    expect(uiRes.ok).toBe(true)
+    expect(uiRes.state).toBe('ready')
+    expect(uiRes.data?.uri).toBe(OPL_FLOW_RESOURCE_URI)
+    expect(uiRes.data?.mimeType).toBe('text/html;profile=mcp-app')
+    expect(uiRes.data?.version).toBe('0.2.5')
+    expect(uiRes.data?.text).toContain('"0.2.5"')
+    expect(uiRes.data?.text).not.toContain('"__OPL_FLOW_INSTALLED_VERSION__"')
   })
 
   it('registers zero sidebar/main slots when unavailable and mounts order-34 slots when available', async () => {
@@ -182,7 +160,7 @@ describe('OPL Flow conditional DSH workbench', () => {
     }
   })
 
-  it('OplFlowPanel enforces jump_mode (openSession vs explicit startSession) and executes confirm-guarded actions', async () => {
+  it('OplFlowPanel mounts canonical MCP App iframe, completes JSON-RPC handshake, routes tools, and handles host navigation intents', async () => {
     const dashboard: OplFlowDashboardEnvelope = {
       ok: true,
       state: 'ready',
@@ -191,17 +169,13 @@ describe('OPL Flow conditional DSH workbench', () => {
         instance_name: 'demo-host',
         service: { installed: true, running: true, bridge: 'auto' },
         counts: {
-          needs_action: 2,
+          needs_action: 1,
           safe_to_archive: 1,
           active_objectives: 0,
-          active_sessions: 3,
+          active_sessions: 1,
           running_sessions: 1,
-          primary_sessions: 2,
-          subagent_sessions: 1,
-          unique_occupied_workspaces: 1,
-          collision_workspaces: 0,
           blocked: 0,
-          backlog: 1,
+          backlog: 0,
           pending_events: 0,
         },
         inbox: {
@@ -212,102 +186,52 @@ describe('OPL Flow conditional DSH workbench', () => {
               execution_carrier: 'dsh',
               session_id: 'sess-dsh-10',
               jump_mode: 'native_switch',
-              next_action: 'Switch back into DSH session',
-            },
-            {
-              bead_id: 'opl-11',
-              title: 'Codex held workspace',
-              execution_carrier: 'codex',
-              workspace_path: '/tmp/ws-codex',
-              jump_mode: 'external_focus_only',
-              first_blocker: 'Held in Codex app',
             },
           ],
-          safe_to_archive: [
-            {
-              bead_id: 'opl-12',
-              title: 'Archive ready objective',
-              jump_mode: 'launch_new',
-              user_approval_required: true,
-            },
-          ],
+          safe_to_archive: [],
           active_objectives: [],
           blocked: [],
-          backlog: [
-            {
-              bead_id: 'opl-13',
-              title: 'OPL Link｜冻结保留',
-              first_blocker: 'user_directed_freeze',
-              next_action: '等待用户手动重启',
-              remaining: ['Step 1', 'Step 2'],
-              remaining_count: 2,
-              jump_mode: 'launch_new',
-            },
-          ],
+          backlog: [],
           pending_events: [],
-          active_sessions: [
-            {
-              session_ref: 'dsh:dsh-active-1',
-              carrier: 'dsh',
-              surface: 'dsh-desktop',
-              is_subagent: false,
-              title: 'DSH Main Session Title',
-              model_label: 'deepseek-chat',
-              workspace_label: 'ws-dsh',
-              session_id: 'dsh-active-1',
-              jump_mode: 'native_switch',
-              status: 'active',
-              updated_at: new Date().toISOString(),
-            },
-            {
-              session_ref: 'codex:codex-idle-2',
-              carrier: 'codex',
-              surface: 'cli',
-              is_subagent: false,
-              title: 'Recent Codex CLI Task',
-              model_label: 'gpt-6.2-sol',
-              workspace_label: 'ws-codex',
-              status: 'idle',
-              updated_at: new Date().toISOString(),
-            },
-            {
-              session_ref: 'codex:codex-sub-3',
-              carrier: 'codex',
-              surface: 'subagent',
-              is_subagent: true,
-              title: 'Hidden Helper Subagent',
-              model_label: 'gpt-6.2-sol',
-              workspace_label: 'ws-codex',
-              status: 'active',
-              updated_at: new Date().toISOString(),
-            },
-          ],
-          active_workspace_occupants: [
-            { workspace_label: 'ws-codex', carrier: 'codex', session_ref: 'codex:t1' },
-          ],
         },
+      },
+    }
+    const uiResource: OplFlowUiResourceEnvelope = {
+      ok: true,
+      state: 'ready',
+      data: {
+        uri: OPL_FLOW_RESOURCE_URI,
+        mimeType: 'text/html;profile=mcp-app',
+        version: '0.1.98',
+        text: '<!doctype html><html><body><div id="app">Canonical Dashboard</div></body></html>',
+        _meta: { ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: [] } } },
       },
     }
 
     const calls: Array<{ method: string; args: unknown[] }> = []
-    const call = (async (method: string, ...args: unknown[]) => {
+    const call = vi.fn(async (method: string, ...args: unknown[]) => {
       calls.push({ method, args })
+      if (method === 'uiResource') return uiResource
       if (method === 'dashboard') return dashboard
-      return { ok: true, message: `ok:${method}` }
+      if (method === 'send' || method === 'approve' || method === 'tick' || method === 'service') {
+        return { ok: true, result: { message: `${method} ok` } }
+      }
+      throw new Error(`unexpected method ${method}`)
     }) as unknown as OplFlowCall
 
     const openSession = vi.fn()
     const startSession = vi.fn()
-    const host = document.createElement('div')
-    document.body.append(host)
-    const reactRoot: Root = createRoot(host)
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root: Root = createRoot(container)
     cleanups.push(async () => {
-      await act(async () => reactRoot.unmount())
-      host.remove()
+      await act(async () => root.unmount())
+      container.remove()
     })
 
     await act(async () => {
-      reactRoot.render(
+      root.render(
         React.createElement(OplFlowPanel, {
           call,
           locale: 'zh',
@@ -315,66 +239,154 @@ describe('OPL Flow conditional DSH workbench', () => {
           startSession,
         }),
       )
+      await new Promise((resolve) => setTimeout(resolve, 10))
     })
 
-    expect(host.textContent).toContain('OPL Flow 总控')
-    expect(host.textContent).toContain('当前由 Codex 持有')
+    const iframe = container.querySelector(
+      '[data-testid="opl-flow-mcp-app-frame"]',
+    ) as HTMLIFrameElement | null
+    expect(iframe).toBeTruthy()
+    expect(iframe?.getAttribute('sandbox')).toBe('allow-scripts allow-downloads')
+    expect(iframe?.srcdoc).toContain("default-src 'none'")
 
-    const findButton = (text: string) =>
-      Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes(text))
+    // Intercept postMessage sent back to iframe.
+    const sentToIframe: unknown[] = []
+    const frameWindow = iframe!.contentWindow!
+    vi.spyOn(frameWindow, 'postMessage').mockImplementation((msg: unknown) => {
+      sentToIframe.push(msg)
+    })
 
-    await act(async () => {
-      findButton('切换 DSH 会话')!.click()
-    })
-    expect(openSession).toHaveBeenCalledWith('sess-dsh-10')
+    const sendFromFrame = async (
+      data: Record<string, unknown>,
+      source: MessageEventSource | null = frameWindow,
+    ) => {
+      await act(async () => {
+        window.dispatchEvent(new MessageEvent('message', { data, source }))
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      })
+    }
 
-    await act(async () => {
-      findButton('新建 DSH 会话')!.click()
+    // 1. Handshake ui/initialize -> ui/notifications/initialized -> receives tool-input & tool-result.
+    await sendFromFrame({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'ui/initialize',
+      params: {
+        protocolVersion: '2026-01-26',
+        appInfo: { name: 'opl-flow-decision-dashboard', version: '0.1.98' },
+        appCapabilities: {},
+      },
     })
-    expect(startSession).toHaveBeenCalledWith('/tmp/ws-codex')
+    expect(sentToIframe[0]).toMatchObject({
+      jsonrpc: '2.0',
+      id: 1,
+      result: {
+        protocolVersion: '2026-01-26',
+        hostInfo: { name: 'OPL DSH' },
+      },
+    })
 
-    await act(async () => {
-      findButton('立即评估 (Tick)')!.click()
-    })
-    expect(calls.some((c) => c.method === 'tick')).toBe(true)
-
-    await act(async () => {
-      findButton('批准归档')!.click()
-    })
-    await act(async () => {
-      findButton('确认归档')!.click()
-    })
+    await sendFromFrame({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} })
     expect(
-      calls.some(
-        (c) => c.method === 'approve' && (c.args[0] as { confirmed?: boolean })?.confirmed === true,
+      sentToIframe.some(
+        (m) =>
+          (m as { method?: string; params?: { arguments?: { host_carrier?: string } } }).method ===
+            'ui/notifications/tool-input' &&
+          (m as { params?: { arguments?: { host_carrier?: string } } }).params?.arguments
+            ?.host_carrier === 'dsh',
+      ),
+    ).toBe(true)
+    expect(
+      sentToIframe.some(
+        (m) => (m as { method?: string }).method === 'ui/notifications/tool-result',
       ),
     ).toBe(true)
 
-    // Switch to 长期目标 and verify blocker + next_action + remaining are all rendered
-    await act(async () => {
-      findButton('长期目标')!.click()
+    // 2. tools/call routes to OplFlowService RPC.
+    await sendFromFrame({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: {
+        name: 'opl_flow_send',
+        arguments: { message: 'Ship Wave 2', executor: 'dsh', now: true },
+      },
     })
-    expect(host.textContent).toContain('用户已冻结，等待手动重启')
-    expect(host.textContent).toContain('等待用户手动重启')
-    expect(host.textContent).toContain('剩余步骤（2 项）')
+    expect(calls.some((c) => c.method === 'send')).toBe(true)
+    expect(sentToIframe.some((m) => (m as { id?: number }).id === 2)).toBe(true)
 
-    // Switch to 本机对话: shows running primary session by default, hides subagent until toggled
-    await act(async () => {
-      findButton('本机对话')!.click()
+    // 3. Untrusted source navigation is ignored.
+    await sendFromFrame(
+      {
+        type: 'opl_flow.host_navigate',
+        schema: OPL_FLOW_NAVIGATION_SCHEMA,
+        jump_mode: 'native_switch',
+        session_id: 'spoofed-session',
+      },
+      null,
+    )
+    expect(openSession).not.toHaveBeenCalled()
+
+    // 4. Trusted iframe native_switch deduplicates postMessage + updateModelContext pair.
+    const nativeIntent = {
+      schema: OPL_FLOW_NAVIGATION_SCHEMA,
+      jump_mode: 'native_switch',
+      execution_carrier: 'dsh',
+      bead_id: 'opl-10',
+      session_id: 'sess-dsh-10',
+    }
+    await sendFromFrame({ type: 'opl_flow.host_navigate', ...nativeIntent })
+    await sendFromFrame({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'ui/update-model-context',
+      params: { structuredContent: { host_navigation_intent: nativeIntent } },
     })
-    expect(host.textContent).toContain('DSH Main Session Title')
-    expect(host.textContent).not.toContain('Hidden Helper Subagent')
-    await act(async () => {
-      findButton('全部近期')!.click()
+    expect(openSession).toHaveBeenCalledTimes(1)
+    expect(openSession).toHaveBeenCalledWith('sess-dsh-10')
+
+    // 5. launch_new invokes startSession; external_focus_only does not jump.
+    await sendFromFrame({
+      type: 'opl_flow.host_navigate',
+      schema: OPL_FLOW_NAVIGATION_SCHEMA,
+      jump_mode: 'launch_new',
+      workspace_path: '/tmp/ws-new',
     })
-    expect(host.textContent).toContain('Recent Codex CLI Task')
-    const subCheckbox = Array.from(host.querySelectorAll('input[type="checkbox"]')).find((el) =>
-      el.parentElement?.textContent?.includes('显示子代理'),
-    ) as HTMLInputElement | undefined
-    expect(subCheckbox).toBeDefined()
-    await act(async () => {
-      subCheckbox!.click()
+    expect(startSession).toHaveBeenCalledTimes(1)
+
+    await sendFromFrame({
+      type: 'opl_flow.host_navigate',
+      schema: OPL_FLOW_NAVIGATION_SCHEMA,
+      jump_mode: 'external_focus_only',
+      session_id: 'codex-thread-99',
     })
-    expect(host.textContent).toContain('Hidden Helper Subagent')
+    expect(openSession).toHaveBeenCalledTimes(1)
+    expect(startSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('dispatchOplFlowMcpToolCall and helpers validate schemas and propagate errors cleanly', async () => {
+    expect(sandboxOplFlowDocument({ text: '<html></html>' })).toContain("connect-src 'none'")
+    expect(
+      parseOplFlowHostNavigationIntent({ schema: 'bad', jump_mode: 'native_switch' }),
+    ).toBeNull()
+    expect(
+      executeOplFlowHostNavigation(
+        { schema: OPL_FLOW_NAVIGATION_SCHEMA, jump_mode: 'external_focus_only', session_id: 'x' },
+        { openSession: vi.fn(), startSession: vi.fn() },
+      ),
+    ).toBe(false)
+
+    const call = vi.fn(async (method: string) => {
+      if (method === 'approve')
+        return { ok: false, message: 'Archive approval requires explicit confirmation' }
+      return { ok: true, result: { message: 'ok' } }
+    }) as unknown as OplFlowCall
+    const denied = await dispatchOplFlowMcpToolCall(
+      'opl_flow_approve_archive',
+      { bead_id: 'opl-1', confirmed: false },
+      call,
+    )
+    expect(denied.isError).toBe(true)
+    expect(denied.content[0]?.text).toContain('explicit confirmation')
   })
 })

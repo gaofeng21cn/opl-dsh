@@ -14,9 +14,9 @@ OPL DSH 的核心定位是**官方 DeepSeek Harness 的轻量化增强套件**�
 1. **未安装即零存在感**：
    - 后端通过纯文件系统探测 [src/opl-flow/host/probe.ts](../src/opl-flow/host/probe.ts) 检查 `~/.config/opl-flow/instance.json`（优先读取规范 `opl_flow_instance_pointer.v1` 的 `path` 字段，并向下兼容旧 `instance_root` / `ledger_repo`）与可执行 `opl_app_contribution.py`，调用适配器时同步注入标准 `OPL_INSTANCE` 环境变量；探测过程**绝不**拉起子进程、绝不轮询，也不依赖已删除的 Framework v1 CLI。
    - 仅当 `oplFlow.availability()` 返回 `available: true` 时，客户端 [src/opl-flow/client/index.tsx](../src/opl-flow/client/index.tsx) 才按条件注册侧栏入口 `sidebar.panellist`（`id: "opl-flow"`，`order: 34`，中文「OPL Flow 总控」）与 `main`（`key: "opl-flow"`）；未绑定时零槽位、零报错、零后台常驻进程。
-2. **只做控制塔，不复制聊天气泡与总账真相**：
-   - 后端 [src/opl-flow/host/index.ts](../src/opl-flow/host/index.ts)（`OplFlowService` `@Remote`）直接调用 `opl_app_contribution.py` 消费 `opl-flow.decision.v1` 契约，读看板时显式携带 `{ include_local_navigation: true, host_carrier: "dsh" }`，并在服务端对 `approve` / `service` 变更强制执行 `confirmed === true` 确认保护。
-   - 禁止在 `@one-person-lab/dsh-opl` 中维护第二份 Beads/Dolt 状态或第二套聊天窗口；前端 [src/opl-flow/client/OplFlowPanel.tsx](../src/opl-flow/client/OplFlowPanel.tsx) 严格按只读 `jump_mode` 导航：当载体为 `dsh` 且存在 `session_id` 时触发 `ctx.uiWorkspace.openSession(session_id)` 切换原生会话；跨端条目显示 `外部载体` 标记并提供显式 `新建 DSH 会话`（`ctx.uiWorkspace.startSession()`），绝不伪造跨应用焦点切换。
+2. **单一规范 MCP App 宿主薄壳，不复制聊天气泡与手写看板业务**：
+   - 后端 [src/opl-flow/host/index.ts](../src/opl-flow/host/index.ts)（`OplFlowService` `@Remote`）通过 `uiResource()` 直接读取本机 `opl-flow` 包提供的规范 `decision-dashboard/index.html`（`ui://opl-flow/decision-dashboard.html`），并通过 `dashboard` / `send` / `approve` / `tick` / `service` 消费 `opl-flow.decision.v1` 契约（读看板时显式携带 `{ include_local_navigation: true, host_carrier: "dsh" }`，在服务端对 `approve` / `service` 变更强制执行 `confirmed === true` 确认保护）。
+   - 禁止在 `@one-person-lab/dsh-opl` 中维护第二份 Beads/Dolt 状态、第二套手写 React 决策看板业务或第二套聊天窗口；前端 [src/opl-flow/client/OplFlowPanel.tsx](../src/opl-flow/client/OplFlowPanel.tsx) 作为极薄 MCP App 宿主壳，在 CSP 沙箱 `<iframe>` 中运行规范 `decision-dashboard` 并通过标准 MCP App JSON-RPC 2.0 协议（`ui/initialize`、`tools/call`、`ui/update-model-context`）与 `opl_flow_host_navigation_intent.v1` 完成原生导航：`native_switch` 调用 `ctx.uiWorkspace.openSession(session_id)`，`launch_new` 调用 `ctx.uiWorkspace.startSession()`，`external_focus_only` 拒绝误跳。
 3. **随 DSH 原生「更多 / 取消固定」收放控制**：
    - 与 OPL App 一致保持低干扰收敛定位，同时复用 DSH 原生 `sidebar.panellist` 与「更多 / 取消固定」交互体系，不自建平行固定栏状态。
 
