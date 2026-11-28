@@ -6,6 +6,7 @@ import { promisify } from 'node:util'
 import type { HarnessDefinition } from '../contracts/catalog.ts'
 import { isCustomAcpHarness } from '../contracts/harness-groups.ts'
 import type { HarnessInstallation } from '../contracts/installations.ts'
+import { builtinHarnessPlugins } from './builtin-harness-specs.ts'
 const exec = promisify(execFile)
 type DetectedCommand = {
   path: string
@@ -48,96 +49,13 @@ export function rememberHarnessInstallRoots(roots: readonly string[]): void {
   for (const root of roots) if (isAbsolute(root)) installedRoots.add(root)
   while (installedRoots.size > 16) installedRoots.delete(installedRoots.values().next().value!)
 }
-const info: Record<
-  string,
-  { command: string; website: string; instructions: string; installable?: boolean }
-> = {
-  'grok-build': {
-    command: 'grok',
-    website: 'https://grok.com/build',
-    instructions: '使用 Grok Build 官方安装器安装或更新；安装后重新检测。',
-  },
-  codex: {
-    command: 'codex',
-    website: 'https://developers.openai.com/codex/cli/',
-    instructions:
-      '已安装时使用官方 codex update；未安装时可一键使用 OpenAI 独立安装器，无需 Node.js。',
-    installable: true,
-  },
-  claude: {
-    command: 'claude',
-    website: 'https://code.claude.com/docs/en/setup',
-    instructions: '已安装时使用官方 claude update；未安装时可一键使用 Claude 官方安装器。',
-    installable: true,
-  },
-  antigravity: {
-    command: 'agy',
-    website: 'https://antigravity.google/docs/getting-started?tab=cli',
-    instructions:
-      '使用官方 Antigravity CLI 安装器；Gemini 组合使用 OPL 分组凭据，无需 Google 登录。',
-    installable: true,
-  },
-  'qwen-code': {
-    command: 'qwen',
-    website: 'https://github.com/QwenLM/qwen-code',
-    instructions:
-      '使用官方 Qwen Code npm 包安装已验证版本；需要已有 Node.js/npm，模型连接由 OFM 管理。',
-    installable: true,
-  },
-  'minimax-code': {
-    command: process.platform === 'win32' ? 'mcode.cmd' : 'mcode',
-    website: 'https://github.com/MiniMax-AI/minimax-code',
-    instructions:
-      '可使用 MiniMax 官方安装器安装 mcode；登录请在终端运行 mcode login，凭据由官方 CLI 自行保存与刷新。',
-    installable: true,
-  },
-  'kimi-code': {
-    command: 'kimi',
-    website: 'https://github.com/MoonshotAI/kimi-code#install',
-    instructions:
-      '可使用 Kimi Code 官方独立安装器；Windows 首次运行前需要 Git for Windows，适配使用已验证的 CLI 版本。',
-    installable: true,
-  },
-  opencode: {
-    command: 'opencode',
-    website: 'https://opencode.ai/docs/',
-    instructions:
-      '一键安装使用与当前 ACP 适配相同的官方 OpenCode npm 版本；需要已有 Node.js/npm，不能用当前 V2 安装器替代。',
-    installable: true,
-  },
-  vibe: {
-    command: 'vibe-acp',
-    website: 'https://github.com/mistralai/mistral-vibe/releases/tag/v3.0.4',
-    instructions: '安装官方 Mistral Vibe 3.0.4，并登记 vibe-acp 的绝对路径；模型连接由 OFM 管理。',
-  },
-  pi: {
-    command: 'pi',
-    website: 'https://github.com/badlogic/pi-mono',
-    instructions:
-      '可使用官方 Pi Coding Agent npm 包安装已验证版本；需要已有 Node.js/npm，Windows 没有可确认的独立发行包。',
-    installable: true,
-  },
-  kilo: {
-    command: 'kilo',
-    website: 'https://github.com/Kilo-Org/kilocode',
-    instructions:
-      '可使用官方 Kilo Code npm 包安装已验证版本；需要已有 Node.js/npm，更新不会盲跟不兼容的 latest。',
-    installable: true,
-  },
-}
 /**
  * Directories the official MiniMax Code installer writes its launcher into. The
  * Windows launcher is `mcode.cmd`, which no Execute permission or extensionless
  * lookup can find, so the exact names are checked explicitly.
  */
 export function minimaxCodeRoots(env: NodeJS.ProcessEnv = process.env): string[] {
-  const home = env.USERPROFILE || env.HOME || homedir()
-  return [
-    env.MINIMAX_CODE_HOME,
-    env.MCODE_INSTALL_DIR,
-    join(home, '.minimax-code'),
-    join(home, '.minimax-code/bin'),
-  ].filter((value): value is string => !!value)
+  return builtinHarnessPlugins.knownRoots('minimax-code', env)
 }
 function userProfileRoots(env: NodeJS.ProcessEnv = process.env): string[] {
   const homePath = env.HOMEDRIVE && env.HOMEPATH ? join(env.HOMEDRIVE, env.HOMEPATH) : undefined
@@ -157,7 +75,9 @@ const knownRoots = (id: string, env: NodeJS.ProcessEnv = process.env): string[] 
   const programFiles = [env.ProgramFiles, env.ProgramW6432].filter(
     (value): value is string => !!value,
   )
+  const contribution = builtinHarnessPlugins.knownRootsContribution(id, env)
   const roots = [
+    ...(contribution.prepend ?? []),
     join(home, '.local/bin'),
     npmGlobalBin(join(home, '.npm-global')),
     join(home, '.volta/bin'),
@@ -176,23 +96,8 @@ const knownRoots = (id: string, env: NodeJS.ProcessEnv = process.env): string[] 
     '/opt/homebrew/bin',
     '/usr/local/bin',
     ...(process.platform !== 'win32' ? ['/usr/bin', '/bin'] : []),
+    ...(contribution.append ?? []),
   ]
-  if (id === 'antigravity') roots.push(...localAppData.map((root) => join(root, 'agy/bin')))
-  if (id === 'codex')
-    roots.push(
-      '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS',
-      join(
-        home,
-        'Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS',
-      ),
-      ...(env.LOCALAPPDATA ? [join(env.LOCALAPPDATA, 'Programs/codex')] : []),
-      ...(env.LOCALAPPDATA ? [join(env.LOCALAPPDATA, 'Programs/OpenAI/Codex/bin')] : []),
-    )
-  if (id === 'claude' && env.LOCALAPPDATA)
-    roots.push(join(env.LOCALAPPDATA, 'Programs/Claude Code'))
-  if (id === 'minimax-code') roots.push(...minimaxCodeRoots(env))
-  if (id === 'kimi-code') roots.push(join(home, '.local/bin'), join(home, '.kimi-code/bin'))
-  if (id === 'grok-build') roots.unshift(join(home, '.grok/bin'))
   return [...new Set(roots.filter(Boolean))]
 }
 function configuredPath(command: string): boolean {
@@ -281,7 +186,7 @@ const shellCache = new Map<string, { expires: number; result: Promise<string | u
 async function shellResolved(command: string, id: string): Promise<string | undefined> {
   if (
     process.platform === 'win32' ||
-    (!info[id] && id !== 'npm') ||
+    (!builtinHarnessPlugins.hasInstallation(id) && id !== 'npm') ||
     !/^[A-Za-z0-9_.-]+$/.test(command)
   )
     return undefined
@@ -360,7 +265,7 @@ async function resolveExecutable(
   installRoots: readonly string[] = [],
   native?: NativeCodexEntries,
 ): Promise<DetectedCommand | undefined> {
-  const owner = id ?? Object.keys(info).find((key) => info[key]?.command === command)
+  const owner = id ?? builtinHarnessPlugins.pluginIdForCommand(command)
   for (const candidate of candidatePaths(command, owner, installRoots))
     if (await executableFile(candidate.path)) return candidate
   if (configuredPath(command)) return undefined
@@ -411,7 +316,7 @@ export function harnessVersion(
   output: string,
   harness: Pick<HarnessDefinition, 'id' | 'name'>,
 ): string | undefined {
-  const entry = info[harness.id]
+  const entry = builtinHarnessPlugins.installationMetadata(harness.id)
   const command = entry?.command
     .split(/[\\/]/)
     .at(-1)
@@ -561,7 +466,7 @@ export async function inspectHarness(
       website: 'https://github.com/deepseek-ai/deepseek-harness/releases',
     }
   }
-  const entry = info[harness.id],
+  const entry = builtinHarnessPlugins.installationMetadata(harness.id),
     command =
       harness.command ?? (harness.kind === 'grok-build' ? grokCommand : undefined) ?? entry?.command
   const native: NativeCodexEntries =
@@ -612,11 +517,11 @@ export async function inspectHarness(
         ? path
           ? 'update'
           : 'install'
-        : path && ['grok-build', 'antigravity'].includes(harness.id)
+        : path && entry?.installerAvailableOnUpdate
           ? 'update'
           : undefined
   const custom = isCustomAcpHarness(harness)
-  const supported = harness.kind === 'grok-build' || Object.hasOwn(info, harness.id) || custom
+  const supported = harness.kind === 'grok-build' || entry !== undefined || custom
   const base = {
     id: harness.id,
     name: harness.name,
@@ -671,7 +576,7 @@ export async function inspectInstalledHarness(
     ...(installation.installRoots ? { installRoots: installation.installRoots } : {}),
   }
   const selected = await inspectHarness(harness, home, grokCommand, options)
-  const entry = info[harness.id]
+  const entry = builtinHarnessPlugins.installationMetadata(harness.id)
   if (!entry) return selected
   let target: DetectedCommand | undefined
   if (installation.installRoots) {
