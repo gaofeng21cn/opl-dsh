@@ -12,7 +12,7 @@ State: `active`
 OPL DSH 的核心定位是**官方 DeepSeek Harness 的轻量化增强套件**（不强依赖 OPL Framework `opld`，交互界面由 DSH/Cordis 载体自行装配，与 Framework v2 的职责划分以 `one-person-lab/docs/architecture.md` 为准）。在后续集成 OPL Flow 总控/决策看板时，必须遵守以下边界（完整跨端规划见 [opl-flow-workbench-plugin-plan.md](https://github.com/gaofeng21cn/opl-flow/blob/main/docs/opl-flow-workbench-plugin-plan.md)）：
 
 1. **未安装即零存在感**：
-   - 后端通过纯文件系统探测 [src/opl-flow/host/probe.ts](../src/opl-flow/host/probe.ts) 检查 `~/.config/opl-flow/instance.json`（含有效 `instance_root` / `ledger_repo`）与可执行 `opl_app_contribution.py`；探测过程**绝不**拉起子进程、绝不轮询，也不依赖已删除的 Framework v1 CLI。
+   - 后端通过纯文件系统探测 [src/opl-flow/host/probe.ts](../src/opl-flow/host/probe.ts) 检查 `~/.config/opl-flow/instance.json`（优先读取规范 `opl_flow_instance_pointer.v1` 的 `path` 字段，并向下兼容旧 `instance_root` / `ledger_repo`）与可执行 `opl_app_contribution.py`，调用适配器时同步注入标准 `OPL_INSTANCE` 环境变量；探测过程**绝不**拉起子进程、绝不轮询，也不依赖已删除的 Framework v1 CLI。
    - 仅当 `oplFlow.availability()` 返回 `available: true` 时，客户端 [src/opl-flow/client/index.tsx](../src/opl-flow/client/index.tsx) 才按条件注册侧栏入口 `sidebar.panellist`（`id: "opl-flow"`，`order: 34`，中文「OPL Flow 总控」）与 `main`（`key: "opl-flow"`）；未绑定时零槽位、零报错、零后台常驻进程。
 2. **只做控制塔，不复制聊天气泡与总账真相**：
    - 后端 [src/opl-flow/host/index.ts](../src/opl-flow/host/index.ts)（`OplFlowService` `@Remote`）直接调用 `opl_app_contribution.py` 消费 `opl-flow.decision.v1` 契约，读看板时显式携带 `{ include_local_navigation: true, host_carrier: "dsh" }`，并在服务端对 `approve` / `service` 变更强制执行 `confirmed === true` 确认保护。

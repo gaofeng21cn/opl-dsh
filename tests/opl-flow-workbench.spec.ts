@@ -12,7 +12,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
     React.createElement('button', props, children),
 }))
 
-import { probeOplFlowControlPlane } from '../src/opl-flow/host/probe.ts'
+import { probeOplFlowControlPlane, runOplFlowContribution } from '../src/opl-flow/host/probe.ts'
 import * as oplFlowClient from '../src/opl-flow/client/index.tsx'
 import { OplFlowPanel } from '../src/opl-flow/client/OplFlowPanel.tsx'
 import type { OplFlowCall } from '../src/opl-flow/client/types.ts'
@@ -99,6 +99,41 @@ describe('OPL Flow conditional DSH workbench', () => {
       available: true,
       instanceName: 'demo',
       scriptPath: v2ScriptPath,
+    })
+
+    // Canonical opl_flow_instance_pointer.v1 schema uses `path` (without instance_name)
+    // and runOplFlowContribution must forward OPL_INSTANCE to opl_app_contribution.py.
+    const canonicalLedger = join(tmp, 'opl-instance-canonical')
+    mkdirSync(canonicalLedger, { recursive: true })
+    writeFileSync(
+      join(configDir, 'instance.json'),
+      JSON.stringify({ schema: 'opl_flow_instance_pointer.v1', path: canonicalLedger }),
+    )
+    const canonicalReady = await probeOplFlowControlPlane({ homeDir: tmp })
+    expect(canonicalReady).toMatchObject({
+      available: true,
+      instanceName: 'opl-instance-canonical',
+      scriptPath: v2ScriptPath,
+    })
+
+    const echoScript = join(tmp, 'echo_env.py')
+    writeFileSync(
+      echoScript,
+      [
+        'import json, os, sys',
+        'payload = json.loads(sys.stdin.read() or "{}")',
+        'print(json.dumps({"ok": True, "env_instance": os.environ.get("OPL_INSTANCE"), "cmd": sys.argv[1], "payload": payload}))',
+      ].join('\n'),
+    )
+    const echoed = await runOplFlowContribution<{ ok: boolean; env_instance: string; cmd: string }>(
+      'dashboard',
+      { host_carrier: 'dsh' },
+      { homeDir: tmp, scriptPath: echoScript },
+    )
+    expect(echoed).toMatchObject({
+      ok: true,
+      env_instance: canonicalLedger,
+      cmd: 'dashboard',
     })
   })
 

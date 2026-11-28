@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import type { OplFlowAvailability } from '../contracts/index.ts'
 
 export interface ProbeOplFlowOptions {
@@ -9,6 +9,11 @@ export interface ProbeOplFlowOptions {
   scriptPath?: string | undefined
   homeDir?: string | undefined
   pythonBin?: string | undefined
+}
+
+interface ResolvedOplFlowProbe {
+  availability: OplFlowAvailability
+  ledgerRoot?: string | undefined
 }
 
 async function isRegularFile(path: string): Promise<boolean> {
@@ -35,9 +40,9 @@ function asNonEmptyString(value: unknown): string | undefined {
  * Pure filesystem probe for local OPL Flow instance and contribution CLI.
  * Never spawns child processes or reads deleted v1 package CLI surfaces.
  */
-export async function probeOplFlowControlPlane(
+async function resolveOplFlowControlPlane(
   options: ProbeOplFlowOptions = {},
-): Promise<OplFlowAvailability> {
+): Promise<ResolvedOplFlowProbe> {
   const home = options.homeDir ?? homedir()
   const configPath =
     options.configPath ??
@@ -45,7 +50,7 @@ export async function probeOplFlowControlPlane(
     join(home, '.config', 'opl-flow', 'instance.json')
 
   if (!(await isRegularFile(configPath))) {
-    return { available: false, reason: 'instance.json not found' }
+    return { availability: { available: false, reason: 'instance.json not found' } }
   }
 
   let parsedConfig: Record<string, unknown>
@@ -53,17 +58,19 @@ export async function probeOplFlowControlPlane(
     const raw = await readFile(configPath, 'utf8')
     const decoded = JSON.parse(raw) as unknown
     if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {
-      return { available: false, reason: 'invalid instance.json format' }
+      return { availability: { available: false, reason: 'invalid instance.json format' } }
     }
     parsedConfig = decoded as Record<string, unknown>
   } catch {
-    return { available: false, reason: 'failed to read instance.json' }
+    return { availability: { available: false, reason: 'failed to read instance.json' } }
   }
 
   const ledgerRoot =
-    asNonEmptyString(parsedConfig.instance_root) ?? asNonEmptyString(parsedConfig.ledger_repo)
+    asNonEmptyString(parsedConfig.path) ??
+    asNonEmptyString(parsedConfig.instance_root) ??
+    asNonEmptyString(parsedConfig.ledger_repo)
   if (!ledgerRoot || !(await isDirectory(ledgerRoot))) {
-    return { available: false, reason: 'bound ledger directory does not exist' }
+    return { availability: { available: false, reason: 'bound ledger directory does not exist' } }
   }
 
   const defaultStateDirForHome = (homeRoot: string): string => {
@@ -139,16 +146,29 @@ export async function probeOplFlowControlPlane(
     }
   }
   if (!resolvedScript) {
-    return { available: false, reason: 'opl_app_contribution.py not found' }
+    return { availability: { available: false, reason: 'opl_app_contribution.py not found' } }
   }
 
-  const instanceName = asNonEmptyString(parsedConfig.instance_name)
+  const instanceName = asNonEmptyString(parsedConfig.instance_name) ?? basename(ledgerRoot)
   return {
-    available: true,
-    configPath,
-    scriptPath: resolvedScript,
-    ...(instanceName ? { instanceName } : {}),
+    availability: {
+      available: true,
+      configPath,
+      scriptPath: resolvedScript,
+      ...(instanceName ? { instanceName } : {}),
+    },
+    ledgerRoot,
   }
+}
+
+/**
+ * Pure filesystem probe for local OPL Flow instance and contribution CLI.
+ * Never spawns child processes or reads deleted v1 package CLI surfaces.
+ */
+export async function probeOplFlowControlPlane(
+  options: ProbeOplFlowOptions = {},
+): Promise<OplFlowAvailability> {
+  return (await resolveOplFlowControlPlane(options)).availability
 }
 
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024
@@ -158,7 +178,7 @@ export async function runOplFlowContribution<T = Record<string, unknown>>(
   payload: object,
   options: ProbeOplFlowOptions = {},
 ): Promise<T> {
-  const avail = await probeOplFlowControlPlane(options)
+  const { availability: avail, ledgerRoot } = await resolveOplFlowControlPlane(options)
   if (!avail.available || !avail.scriptPath) {
     throw new Error(avail.reason ?? 'OPL Flow control plane is unavailable')
   }
@@ -168,6 +188,7 @@ export async function runOplFlowContribution<T = Record<string, unknown>>(
       stdio: ['pipe', 'pipe', 'pipe'],
       env: {
         ...process.env,
+        ...(ledgerRoot ? { OPL_INSTANCE: ledgerRoot } : {}),
         ...(avail.configPath ? { OPL_FLOW_CONFIG_PATH: avail.configPath } : {}),
       },
     })
