@@ -104,7 +104,7 @@ npm test
 
 ## 执行器与协作
 
-`execution/host/adapters` 中的各执行器各自声明匹配规则和启动方式，外部程序保留自己的上下文、工具与原生会话（Codex 使用 app-server、Claude 使用官方 Agent SDK、Grok 使用 ACP）。Harness 注册表同时搜索桌面 PATH、登录 Shell PATH、常见用户目录和官方应用附带 CLI；Codex CLI 与 Claude Code 的安装/更新只走固定官方入口并重读绝对路径和版本。设置页把 DSH、Codex CLI、Claude Code、Grok Build、Antigravity CLI 与 OpenCode 作为常用引擎直接列出，其余内置及用户添加的自定义标准 ACP 引擎收在“更多执行引擎”与“添加自定义标准 ACP 引擎”中；分类只决定信息层级。
+`execution/host/adapters` 中的各执行器各自声明匹配规则和启动方式，并通过 `src/execution/host/harness-plugin.ts` 的 `HarnessPluginRegistry` 与 `src/execution/host/adapters/builtin-plugins.ts` 将 12 个内置执行器（`dsh`、`codex`、`claude` 及 9 个外部 CLI 引擎）声明式汇入目录、命令发现、维护计划、更新源检查与自动路由，避免跨多文件硬编码分散清单；Host 扩展插件可调用 `HarnessService.registerHarnessPlugin(plugin, scopeCtx)` 注入兼容插件并在 Cordis Context 释放时自动回滚。外部程序保留自己的上下文、工具与原生会话（Codex 使用 app-server、Claude 使用官方 Agent SDK、Grok 使用 ACP）。Harness 注册表同时搜索桌面 PATH、登录 Shell PATH、常见用户目录和官方应用附带 CLI；Codex CLI 与 Claude Code 的安装/更新只走固定官方入口并重读绝对路径和版本。设置页把 DSH、Codex CLI、Claude Code、Grok Build、Antigravity CLI 与 OpenCode 作为常用引擎直接列出，其余内置及用户添加的自定义标准 ACP 引擎收在“更多执行引擎”与“添加自定义标准 ACP 引擎”中；分类只决定信息层级。
 
 CLI 维护回读绕过版本缓存，并检查安装器返回的实际安装目录；维护命令复用该 Harness 的代理设置。Codex app-server 在启动时和每次创建、加载会话时核验同一个 provider，避免线程参数与全局 Responses 客户端使用不同渠道。已有 CLI 的发现与版本验证不依赖 npm；显式路径保留用户选择。
 

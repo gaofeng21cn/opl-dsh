@@ -14,6 +14,7 @@ import {
   rememberHarnessInstallRoots,
   harnessDiagnostic,
 } from './harness-registry.ts'
+import { builtinHarnessPlugins, PINNED_COMPATIBLE_RELEASES } from './builtin-harness-specs.ts'
 const exec = promisify(execFile)
 export function maintenanceEnvironment(): NodeJS.ProcessEnv {
   const env = Object.fromEntries(
@@ -122,18 +123,7 @@ function npmGlobalInstall(
   }
 }
 
-/**
- * The ACP adapters are measured against these exact official releases. A newer npm
- * package is not silently treated as compatible merely because it still has a CLI
- * with the same name.
- */
-const PINNED_COMPATIBLE_RELEASES = {
-  'kimi-code': '2.1.1',
-  opencode: '1.19.0',
-  kilo: '7.8.8',
-  pi: '1.2.0',
-  'qwen-code': '0.27.3',
-} as const
+export { PINNED_COMPATIBLE_RELEASES }
 
 /** Quote fixed installer arguments before they enter the Bash command string. */
 function quoteForShell(argument: string): string {
@@ -142,70 +132,35 @@ function quoteForShell(argument: string): string {
 
 export function maintenancePlan(item: HarnessInstallation): MaintenancePlan {
   if (!item.maintenanceAction) throw Error('请使用此 Harness 的官方安装与更新入口')
-  if (
-    item.maintenanceAction === 'update' &&
-    ['codex', 'claude', 'grok-build', 'antigravity'].includes(item.id) &&
-    item.path
-  )
+  const customPlan = builtinHarnessPlugins.maintenancePlan(item)
+  if (customPlan) return customPlan
+  const spec = builtinHarnessPlugins.maintenanceSpec(item.id)
+  if (item.maintenanceAction === 'update' && spec?.supportsSelfUpdate && item.path)
     return { command: item.path, args: ['update'] }
-  if (item.maintenanceAction === 'install' && item.id === 'codex')
+  if (
+    spec?.installerUrl &&
+    (item.maintenanceAction === 'install' ||
+      (item.maintenanceAction === 'update' && spec.installerUrl.supportsUpdate === true))
+  )
     return downloadAndRun(
-      process.platform === 'win32'
-        ? 'https://chatgpt.com/codex/install.ps1'
-        : 'https://chatgpt.com/codex/install.sh',
+      process.platform === 'win32' ? spec.installerUrl.windows : spec.installerUrl.unix,
       [],
-      { CODEX_NON_INTERACTIVE: '1' },
+      spec.installerUrl.environment ? { ...spec.installerUrl.environment } : undefined,
     )
-  if (item.maintenanceAction === 'install' && item.id === 'antigravity')
-    return downloadAndRun(
-      process.platform === 'win32'
-        ? 'https://antigravity.google/cli/install.ps1'
-        : 'https://antigravity.google/cli/install.sh',
-    )
-  if (item.maintenanceAction === 'install' && item.id === 'claude')
-    return downloadAndRun(
-      process.platform === 'win32'
-        ? 'https://claude.ai/install.ps1'
-        : 'https://claude.ai/install.sh',
-    )
-  if (['install', 'update'].includes(item.maintenanceAction) && item.id === 'minimax-code')
-    return downloadAndRun(
-      process.platform === 'win32'
-        ? 'https://filecdn.minimax.chat/public/install.ps1'
-        : 'https://filecdn.minimax.chat/public/install.sh',
-    )
-  if (['install', 'update'].includes(item.maintenanceAction) && item.id === 'opencode')
+  if (['install', 'update'].includes(item.maintenanceAction) && spec?.npmPackage)
     return npmGlobalInstall(
-      `opencode-ai@${PINNED_COMPATIBLE_RELEASES.opencode}`,
-      [],
-      PINNED_COMPATIBLE_RELEASES.opencode,
+      `${spec.npmPackage.packageName}@${spec.npmPackage.pinnedVersion}`,
+      spec.npmPackage.extraArgs ? [...spec.npmPackage.extraArgs] : [],
+      spec.npmPackage.pinnedVersion,
     )
-  if (['install', 'update'].includes(item.maintenanceAction) && item.id === 'kilo')
-    return npmGlobalInstall(
-      `@kilocode/cli@${PINNED_COMPATIBLE_RELEASES.kilo}`,
-      [],
-      PINNED_COMPATIBLE_RELEASES.kilo,
-    )
-  if (['install', 'update'].includes(item.maintenanceAction) && item.id === 'kimi-code')
+  if (['install', 'update'].includes(item.maintenanceAction) && spec?.versionedInstallerUrl)
     return downloadAndRun(
       process.platform === 'win32'
-        ? 'https://code.kimi.com/kimi-code/install.ps1'
-        : 'https://code.kimi.com/kimi-code/install.sh',
+        ? spec.versionedInstallerUrl.windows
+        : spec.versionedInstallerUrl.unix,
       [],
-      { KIMI_VERSION: PINNED_COMPATIBLE_RELEASES['kimi-code'] },
-      PINNED_COMPATIBLE_RELEASES['kimi-code'],
-    )
-  if (['install', 'update'].includes(item.maintenanceAction) && item.id === 'pi')
-    return npmGlobalInstall(
-      `@earendil-works/pi-coding-agent@${PINNED_COMPATIBLE_RELEASES.pi}`,
-      ['--ignore-scripts'],
-      PINNED_COMPATIBLE_RELEASES.pi,
-    )
-  if (['install', 'update'].includes(item.maintenanceAction) && item.id === 'qwen-code')
-    return npmGlobalInstall(
-      `@qwen-code/qwen-code@${PINNED_COMPATIBLE_RELEASES['qwen-code']}`,
-      [],
-      PINNED_COMPATIBLE_RELEASES['qwen-code'],
+      { [spec.versionedInstallerUrl.versionEnvVar]: spec.versionedInstallerUrl.pinnedVersion },
+      spec.versionedInstallerUrl.pinnedVersion,
     )
   throw Error('此 Harness 没有自动更新入口')
 }

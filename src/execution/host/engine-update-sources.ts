@@ -16,13 +16,7 @@ import {
 import { harnessProxyEnvironment } from './proxy.ts'
 import { AcpProcess, object } from './acp.ts'
 const exec = promisify(execFile)
-const packages: Record<string, string> = {
-  opencode: 'opencode-ai',
-  kilo: '@kilocode/cli',
-  pi: '@earendil-works/pi-coding-agent',
-  codex: '@openai/codex',
-  'minimax-code': '@minimax-ai/code',
-}
+import { builtinHarnessPlugins } from './builtin-harness-specs.ts'
 const stable = /^\d{1,8}\.\d{1,8}\.\d{1,8}$/
 function environment(item: HarnessInstallation) {
   return harnessProxyEnvironment(maintenanceEnvironment(), item.definition?.proxy)
@@ -65,18 +59,10 @@ async function run(
 function source(item: HarnessInstallation) {
   if (!item.path || !item.version || /opl[-.]?(git)?bash/i.test(item.version + ' ' + item.path))
     return
-  if (item.id === 'antigravity')
-    return (
-      'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/' +
-      (process.platform === 'win32' ? 'windows' : process.platform) +
-      '_' +
-      (process.arch === 'x64' ? 'amd64' : process.arch) +
-      '.json'
-    )
-  if (item.id === 'claude') return 'https://downloads.claude.ai/claude-code-releases/latest'
-  if (item.id === 'kimi-code') return 'https://code.kimi.com/kimi-code/latest'
-  if (Object.hasOwn(packages, item.id))
-    return 'https://registry.npmjs.org/' + packages[item.id]!.replace('/', '%2F') + '/latest'
+  const policy = builtinHarnessPlugins.updateSource(item.id)
+  if (policy?.customUrl) return policy.customUrl(process.platform, process.arch)
+  if (policy?.npmPackage)
+    return 'https://registry.npmjs.org/' + policy.npmPackage.replace('/', '%2F') + '/latest'
 }
 function newer(a: string, b: string) {
   const x = a.split('.').map(Number),
@@ -108,24 +94,23 @@ export async function checkEngineUpdate(item: HarnessInstallation): Promise<Engi
       status: newer(result.latestVersion, result.currentVersion) ? 'available' : 'current',
     }
   }
-  const win = process.platform === 'win32'
-  const officialPaths: Record<string, string> = {
-    'kimi-code': join(homedir(), '.kimi-code', 'bin', win ? 'kimi.exe' : 'kimi'),
-    'minimax-code': join(homedir(), '.minimax-code', win ? 'mcode.cmd' : 'bin/mcode'),
-  }
+  const officialPath = builtinHarnessPlugins
+    .updateSource(item.id)
+    ?.officialPath?.(process.platform, homedir())
   if (
     item.maintenanceAction === 'update' &&
     item.path &&
-    officialPaths[item.id] &&
-    resolve(item.path) !== resolve(officialPaths[item.id]!)
+    officialPath &&
+    resolve(item.path) !== resolve(officialPath)
   )
     return { ...base, status: 'unsupported', message: '自定义启动路径请通过原安装渠道更新' }
+  const policy = builtinHarnessPlugins.updateSource(item.id)
   const url = source(item)
-  if (!url || (!item.maintenanceAction && !['opencode', 'pi', 'kilo'].includes(item.id)))
+  if (!url || (!item.maintenanceAction && !usesPrivateUpdateDirectory(item)))
     return {
       ...base,
       status: 'unsupported',
-      message: item.id === 'qwen-code' ? '当前适配要求固定版本' : '由原安装渠道维护',
+      message: policy?.unsupportedReason ?? '由原安装渠道维护',
     }
   const current = version(item.version ?? '')
   if (!current) return { ...base, status: 'unsupported', message: '当前入口未返回稳定版本' }
@@ -209,7 +194,7 @@ async function probe(path: string, id: string, env: NodeJS.ProcessEnv, cwd: stri
   }
 }
 export function usesPrivateUpdateDirectory(item: HarnessInstallation): boolean {
-  return ['opencode', 'kilo', 'pi'].includes(item.id)
+  return builtinHarnessPlugins.usesPrivateUpdateDirectory(item.id)
 }
 
 export async function applyEngineUpdate(
@@ -222,6 +207,9 @@ export async function applyEngineUpdate(
     throw Error('更新目标已变化，请重新检查')
   const env = environment(item)
   if (usesPrivateUpdateDirectory(item)) {
+    const policy = builtinHarnessPlugins.updateSource(item.id)
+    const packageName = policy?.npmPackage
+    if (!packageName) throw Error('此 Harness 未声明私有目录包名')
     const root = join(
       process.env.LOCALAPPDATA ?? join(homedir(), '.local', 'share'),
       'OPL DSH Suite',
@@ -242,8 +230,8 @@ export async function applyEngineUpdate(
           '--prefix',
           stage,
           '--registry=https://registry.npmjs.org',
-          packages[item.id] + '@' + target,
-          ...(item.id === 'pi' ? ['--ignore-scripts'] : []),
+          packageName + '@' + target,
+          ...(policy.ignoreScriptsOnPrivateInstall ? ['--ignore-scripts'] : []),
         ],
         env,
         300000,

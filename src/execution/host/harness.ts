@@ -35,6 +35,8 @@ import { RuntimeMaintenance } from './runtime-maintenance.ts'
 import { ExternalModelSources } from './model-sources.ts'
 import { CUSTOM_ACP_CAPABILITIES } from './adapters/custom-acp.ts'
 import { harnessAdapters } from './adapters/index.ts'
+import { builtinHarnessPlugins } from './adapters/builtin-plugins.ts'
+import type { HarnessPluginRegistration } from './harness-plugin.ts'
 import { acceptVisibleCliResult } from './adapters/visible-result.ts'
 import { GATEWAY_GROUPS } from '../../gateway/contracts/groups.ts'
 /** Owns mappings and transport only; each official Harness owns its agent loop. */
@@ -562,6 +564,7 @@ export class HarnessService {
   private readonly tick: ReturnType<typeof setInterval>
   readonly directory: string
   readonly modelSources: ExternalModelSources
+  private readonly unsubscribeHarnessPlugins: () => void
   private readonly sessionStore: HarnessSessionStore
   private readonly revisionEpoch = randomUUID()
   private revisionCounter = 0
@@ -620,6 +623,10 @@ export class HarnessService {
       this.executionCatalogPending = undefined
     })
     this.modelSources = new ExternalModelSources(ctx, () => this.events.emit('catalog'))
+    this.unsubscribeHarnessPlugins = builtinHarnessPlugins.onChange(() => {
+      this.knownHarnesses = builtinHarnessPlugins.definitions()
+      this.events.emit('catalog')
+    })
     this.sessionStore = new HarnessSessionStore(this.directory)
     this.catalogStore = new ExecutionCatalogStore(this.directory)
     this.modelResolver = new ExecutionModelResolver(
@@ -983,6 +990,13 @@ export class HarnessService {
       ...(this.options.resolveKey ? { resolveKey: this.options.resolveKey } : {}),
     }
   }
+  /** Register an external CLI or custom Harness plugin under a Cordis context lifecycle. */
+  registerHarnessPlugin(plugin: HarnessPluginRegistration, scopeCtx?: Context): () => void {
+    const unregister = builtinHarnessPlugins.register(plugin)
+    const target = scopeCtx ?? this.ctx
+    target.effect?.(() => unregister)
+    return unregister
+  }
   async installations() {
     const catalog = await this.catalogStore.get()
     this.knownHarnesses = catalog.harnesses
@@ -991,6 +1005,7 @@ export class HarnessService {
         const item = await inspectHarness(harness, this.directory, this.command()),
           maintenance = this.maintenance.get(harness.id)
         const capabilities =
+          builtinHarnessPlugins.capabilities(harness.id) ??
           harnessAdapters.find((adapter) => adapter.id === harness.id)?.capabilities ??
           (isCustomAcpHarness(harness) ? CUSTOM_ACP_CAPABILITIES : undefined)
         const result: HarnessInstallation = {
@@ -3950,6 +3965,7 @@ export class HarnessService {
   }
   async dispose() {
     this.disposed = true
+    this.unsubscribeHarnessPlugins()
     clearInterval(this.tick)
     await this.engineUpdates.dispose()
     await this.antigravityAccount.dispose()

@@ -14,6 +14,7 @@ import {
 import { harnessAllowsFullAccess } from './permissions.ts'
 import { normalizeHarnessProxy } from './proxy.ts'
 import { harnessDirectoryOrder } from '../contracts/harness-groups.ts'
+import { builtinHarnessPlugins } from './builtin-harness-specs.ts'
 export type { ExecutionCatalog } from '../contracts/catalog.ts'
 
 /** Retired v1 private bridges removed cleanly during v2 load without breaking saved catalogs. */
@@ -28,28 +29,7 @@ export const RETIRED_BUILTIN_HARNESS_IDS: ReadonlySet<string> = new Set([
 export const defaultExecutionCatalog = (): ExecutionCatalog => ({
   version: 2,
   models: [],
-  harnesses: [
-    { id: 'dsh', name: 'DSH', kind: 'dsh', adapter: 'native-session' },
-    { id: 'codex', name: 'Codex CLI', kind: 'acp', command: 'codex' },
-    { id: 'claude', name: 'Claude Code', kind: 'acp', command: 'claude' },
-    { id: 'grok-build', name: 'Grok Build', kind: 'grok-build', adapter: 'acp-v1' },
-    { id: 'antigravity', name: 'Antigravity CLI', kind: 'acp', command: 'agy' },
-    { id: 'opencode', name: 'OpenCode', kind: 'acp', command: 'opencode', adapter: 'acp-v1' },
-    // The official MiniMax Code CLI signs in with its own account; the suite never
-    // supplies an OPL Gateway key for it.
-    {
-      id: 'minimax-code',
-      name: 'MiniMax Code',
-      kind: 'acp',
-      command: 'mcode',
-      adapter: 'acp-v1',
-    },
-    { id: 'kimi-code', name: 'Kimi Code', kind: 'acp', command: 'kimi', adapter: 'acp-v1' },
-    { id: 'qwen-code', name: 'Qwen Code', kind: 'acp', command: 'qwen', adapter: 'acp-v1' },
-    { id: 'pi', name: 'Pi Coding Agent', kind: 'acp', command: 'pi', adapter: 'pi-rpc-v1' },
-    { id: 'kilo', name: 'Kilo Code', kind: 'acp', command: 'kilo', adapter: 'acp-v1' },
-    { id: 'vibe', name: 'Mistral Vibe', kind: 'acp', command: 'vibe-acp', adapter: 'acp-v1' },
-  ],
+  harnesses: builtinHarnessPlugins.definitions(),
   combinations: [
     {
       id: DSH_COMBINATION,
@@ -242,7 +222,13 @@ export class ExecutionCatalogStore {
   }
   async get() {
     await this.ready
-    return structuredClone(this.value)
+    const snapshot = structuredClone(this.value)
+    for (const definition of builtinHarnessPlugins.definitions()) {
+      if (!snapshot.harnesses.some((item) => item.id === definition.id)) {
+        snapshot.harnesses.push(structuredClone(definition))
+      }
+    }
+    return snapshot
   }
   async set(input: unknown) {
     await this.ready
