@@ -215,7 +215,10 @@ test('central daily dispatch uses shared verify-dispatch and rejects mixed recov
   )
   assert.equal(guard.if, "inputs.opl_release_control_run_id != ''")
   assert.equal(verify.if, "inputs.opl_release_control_run_id != ''")
-  assert.equal(verify.uses, 'gaofeng21cn/opl-release/.github/actions/verify-dispatch@v1')
+  assert.equal(
+    verify.uses,
+    'gaofeng21cn/opl-release/.github/actions/verify-dispatch@9047db04fd429dbff3855575398bc151ff3626f5',
+  )
   assert.deepEqual(verify.with, {
     control_run_id: '${{ inputs.opl_release_control_run_id }}',
     workflow: 'stable-release.yml',
