@@ -29,8 +29,8 @@
     "check:boundaries": "node scripts/check-module-boundaries.mjs"
   },
   "devDependencies": {
-    "@agentclientprotocol/sdk": "2.9.1",
-    "@anthropic-ai/claude-agent-sdk": "0.3.329",
+    "@agentclientprotocol/sdk": "2.12.0",
+    "@anthropic-ai/claude-agent-sdk": "0.3.332",
     "@deepseek-ai/cordis": "4.2.0-alpha.1",
     "@deepseek-ai/cordis-plugin-include": "1.2.0-alpha.1",
     "@deepseek-ai/cordis-plugin-loader": "1.2.0-alpha.1",
@@ -101,7 +101,7 @@
     "@deepseek-ai/dsh-working-directory": "0.2.3-alpha.2",
     "@deepseek-ai/dsh-workspace": "0.2.3-alpha.2",
     "@deepseek-ai/schemastery": "3.20.0-alpha.1",
-    "@earendil-works/pi-ai": "1.5.2",
+    "@earendil-works/pi-ai": "1.6.1",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@types/jsdom": "30.0.0",
     "@types/node": "^26.6.6",
@@ -121,7 +121,7 @@
     "tsdown": "0.23.7",
     "typescript": "7.0.2",
     "uuid": "14.0.3",
-    "vitest": "5.1.1",
+    "vitest": "5.1.2",
     "write-file-atomic": "7.0.0",
     "yaml": "^2.9.1",
     "zod": "4.6.7"
