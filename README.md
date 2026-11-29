@@ -1,45 +1,53 @@
+<p align="center"><strong>English</strong> | <a href="README.zh-CN.md">中文</a></p>
+
 # OPL DSH
 
-**OPL DSH 是 One Person Lab（OPL）为官方 DeepSeek Harness 提供的增强套件。** 在 DSH 桌面登录 OPL Gateway，就能使用账户有权访问的模型。套件可以独立安装，也可以接入你已在 OPL 中使用的领域智能体。
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D6)](#install) [![macOS arm64](https://img.shields.io/badge/macOS-arm64-000000)](#install) [![Linux](https://img.shields.io/badge/Linux-x64%20CLI%2FWeb-4B5563)](#install)
 
-- **在 DSH 里用模型对应的官方执行引擎。** 例如，选择 GPT + Codex CLI，在 DSH 对话里让 Codex CLI 读取项目文件、运行测试。模型来自你的 Gateway 分组，工具由本机的 CLI 执行。[配置第一个模型组合](docs/model-harness-guide.md)
-- **从 Codex 把任务交给 DSH。** 在 Codex 聊天里交代任务，让 DSH 使用指定的模型组合执行。完成通知会回到原聊天，Codex 可以核对工具输出，再继续下一步。[一键配置与派发示例](docs/codex-task-delegation.md)
+**OPL enhancement suite for official DeepSeek Harness — use OPL Gateway models, run Codex/Claude/Gemini/Grok harnesses in DSH, or delegate tasks back from Codex.**
 
-## 下载安装
+Sign in to OPL Gateway inside DeepSeek Harness (DSH) Desktop to use the models your account can access. Use OPL DSH standalone, or connect it to domain agents you already run in One Person Lab.
 
-[下载 Windows x64 安装器（EXE）](https://github.com/gaofeng21cn/opl-dsh/releases/latest/download/OPL-DSH-Installer-windows-x64.exe) · [下载 Apple Silicon Mac 安装器（DMG）](https://github.com/gaofeng21cn/opl-dsh/releases/latest/download/OPL-DSH-Installer-mac-arm64.dmg)
+- **Run models with their official execution engines in DSH.** Pair GPT with Codex CLI, for example, so Codex CLI reads project files and runs tests directly inside a DSH conversation — models come from your Gateway group while tools run through your local CLI. [Set up your first model combination](docs/model-harness-guide.md)
+- **Delegate tasks from Codex to DSH.** Hand off work inside a Codex chat for DSH to run with a chosen model combination. Completion receipts return to the same chat so Codex can inspect tool output and continue. [One-click setup & delegation example](docs/codex-task-delegation.md)
+
+<a id="install"></a>
+
+## Download & Install
+
+[Download Windows x64 Installer (EXE)](https://github.com/gaofeng21cn/opl-dsh/releases/latest/download/OPL-DSH-Installer-windows-x64.exe) · [Download Apple Silicon Mac Installer (DMG)](https://github.com/gaofeng21cn/opl-dsh/releases/latest/download/OPL-DSH-Installer-mac-arm64.dmg)
 
 <details>
-<summary>其他安装方式</summary>
+<summary>Other install options (CLI scripts, Homebrew, Linux CLI/Web)</summary>
 
 <br>
 
-macOS · Apple Silicon：
+macOS · Apple Silicon:
 
 ```sh
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/gaofeng21cn/opl-dsh/main/install.sh)"
 ```
 
-Windows · x64，在 PowerShell 中运行：
+Windows · x64 (PowerShell):
 
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/gaofeng21cn/opl-dsh/main/install.ps1)))
 ```
 
-也可使用 Homebrew：
+Homebrew (Apple Silicon Mac):
 
 ```sh
 brew tap gaofeng21cn/opl-dsh https://github.com/gaofeng21cn/opl-dsh.git
 brew install --cask gaofeng21cn/opl-dsh/opl-dsh
 ```
 
-通过 Homebrew 安装后，可运行 `brew upgrade --cask gaofeng21cn/opl-dsh/opl-dsh` 更新。
+To update a Homebrew installation later, run `brew upgrade --cask gaofeng21cn/opl-dsh/opl-dsh`.
 
-<a id="linux-本地迁移"></a>
+<a id="linux-cli-web"></a>
 
-**Linux x64 安装（官方 DSH CLI/Web）**
+**Linux x64 (Official DSH CLI/Web)**
 
-Linux x64 使用官方 `dsh` CLI/Web，目标 profile 默认为 `opl-linux`，不会改写现有 `web` profile。当前官方 DSH 要求 Node.js `^24.22.3` 或 `>=26.13.1`，并准备 pnpm 以及与 `dist/artifact.json` 中 `officialVersion` 相同的官方 DSH，然后执行：
+Linux x64 uses the official `dsh` CLI/Web with an isolated profile defaulting to `opl-linux`, leaving any existing `web` profile untouched. Prepare Node.js `^24.22.3` or `>=26.13.1`, `pnpm`, and official `dsh` matching `officialVersion` in `dist/artifact.json`, then run:
 
 ```sh
 git clone https://github.com/gaofeng21cn/opl-dsh.git
@@ -50,49 +58,49 @@ node installer/install-linux.mjs "dist/OPL DSH 一键安装"
 "$HOME/.local/share/OPL DSH Suite/launch-opl-linux.sh"
 ```
 
-启动器在 `127.0.0.1:4180` 监听并打印带认证信息的地址。可用 `OPL_PROFILE_NAME` 指定另一个非 `desktop`、非 `web` 的独立 profile，用 `OPL_LINUX_PORT` 修改端口。安装仍通过官方插件管理器完成，增强层自动更新目前不提供 Linux 实现；更新时请重新构建并运行同一安装入口。
+The launcher listens on `127.0.0.1:4180` and prints an authenticated URL. Set `OPL_PROFILE_NAME` to use another isolated profile (not `desktop` or `web`), and `OPL_LINUX_PORT` to change the port. Installation uses the official plugin manager; automatic enhancement updates are not available on Linux — rebuild and rerun the same installer command to update.
 
 </details>
 
-### 桌面版首次使用
+### Desktop First Run
 
-1. **安装并打开 DeepSeek Harness。** Windows 和 Mac 安装器会下载并校验官方桌面，再装入单一 OPL 插件（`@one-person-lab/dsh-opl`）和 Codex Skill，无需预装 Git、Node.js 或其他 OPL 应用。升级已有安装时先退出 DSH。安装器未签名，首次运行可能需要按系统提示允许打开。
-2. **选择模型来源。** 首次打开时可选 OPL Gateway、DeepSeek 官方或稍后登录。Gateway 用户可在「设置 → OPL Gateway」一站式查看余额、管理分组开关与可用模型。[首次启动与登录](docs/first-run.md)
-3. **发出第一条消息。** 选中模型即可按开箱默认引擎开始对话（DeepSeek → DSH、GPT → Codex CLI、Claude → Claude Code、Gemini → Antigravity CLI、Grok → Grok Build）。若默认引擎尚未安装，可以在输入框的「执行引擎」面板点击一键安装或就地改用 DSH 等其他兼容引擎。[模型与执行引擎指南](docs/model-harness-guide.md)
+1. **Install and open DeepSeek Harness.** The Windows and macOS installers download and verify the official Desktop app, then install the single OPL plugin (`@one-person-lab/dsh-opl`) and Codex Skill — no pre-installed Git, Node.js, or other OPL apps required. Exit DSH before upgrading an existing installation. Because the installers are unsigned, your OS may ask you to allow opening on first run.
+2. **Choose a model source.** On first launch, pick **OPL Gateway**, **DeepSeek Official**, or **Sign in later**. Gateway users can check balance, toggle model groups, and manage available models in one place under **Settings → OPL Gateway**. [First-run & login guide](docs/first-run.md)
+3. **Send your first message.** Select any model to start chatting with its out-of-the-box default engine (DeepSeek → DSH, GPT → Codex CLI, Claude → Claude Code, Gemini → Antigravity CLI, Grok → Grok Build). If a default engine is not installed yet, click one-click install in the composer's **Execution Engine** panel or switch in place to another compatible engine such as DSH. [Models & execution engines guide](docs/model-harness-guide.md)
 
-## 与 One Person Lab 一起使用
+## With One Person Lab
 
-One Person Lab 面向论文、基金申请、研究报告等需要多轮审阅和修改的工作。OPL App 是查看工作进度和交付物的工作台。如果习惯在 DSH 对话里工作，可以单独使用 OPL DSH，也可以接入同一套领域智能体。[了解 One Person Lab](https://github.com/gaofeng21cn/one-person-lab/blob/main/README.zh-CN.md) · [OPL App](https://github.com/gaofeng21cn/one-person-lab-app/blob/main/README.zh-CN.md)
+One Person Lab is built for multi-round knowledge work such as papers, grant proposals, and research reports, with OPL App serving as the workbench for tracking progress and deliverables. If you prefer working inside DSH conversations, you can use OPL DSH standalone or connect the same domain agents. [Explore One Person Lab](https://github.com/gaofeng21cn/one-person-lab/blob/main/README.md) · [OPL App](https://github.com/gaofeng21cn/one-person-lab-app/blob/main/README.md)
 
-例如，已通过 OPL Framework 安装并激活医学研究智能体 MAS 的用户，可以在 DSH 新会话的「Agent 预设」中选中它，让它按自己的专业流程处理任务。领域包由 Framework 管理，只使用模型组合或 Codex 委派无需安装 Framework。[配置领域智能体](docs/cross-harness-team.md#opl-领域智能体预设)
+For example, if you have installed and activated the medical research agent MAS via OPL Framework, you can select it from **Agent Presets** in a new DSH session to run with its domain workflow. Domain packages are managed by OPL Framework; you do not need Framework installed just to use model combinations or Codex delegation. [Configure domain agent presets](docs/cross-harness-team.md#opl-领域智能体预设)
 
-## 更多用法
+## More Workflows
 
-| 想做什么 | 从这里开始 |
+| What you want to do | Where to start |
 | --- | --- |
-| 换模型来源，或在输入框切换执行引擎 | [OFM 免费模型](docs/model-harness-architecture.md#第三方模型插件) · [MiniMax 官方账号](docs/minimax-code.md) · [各渠道与执行引擎的适配范围](docs/harness-adaptation.md) |
-| 在 Codex 中使用 OPL Gateway 的模型 | 在 DSH 的「设置 → OPL Gateway → 配置外部 Codex」中一键配置。Windows 可选原生或 WSL 环境，macOS 使用系统钥匙串。[配置步骤](docs/first-run.md#在-codex-中使用-opl-网关) |
-| 给团队成员分配不同引擎，或跨引擎委派任务 | [DSH 团队与角色](docs/cross-harness-team.md) · [从 Codex 派发任务](docs/codex-task-delegation.md) |
-| 管理长对话上下文 | DSH 引擎默认启用 [Billion Context](https://github.com/ranxianglei/billion-context)。在新会话输入 `/acp` 查看压缩状态。在「插件 → 已安装插件」停用或卸载后重启，可恢复 DSH 自带的压缩。 |
-| 在对话中搜索网页 | 登录 OPL Gateway 后，默认通过网关使用 GPT-6.1 Sol 搜索，无需另配搜索密钥。如果已配置 DeepSeek 官方 API Key，可在「设置 → 网页搜索与获取」的「搜索」中选择 **DeepSeek Search API**，直接使用 DeepSeek 官方搜索。 |
-| 桌面操作（Computer Use） | 由未修改官方 DSH 桌面的原生 `@deepseek-ai/dsh-cua-bundle` 插件直接提供，遵循官方插件启用与权限控制。 |
-| 对话与文件 | [不在项目中工作](docs/everyday-guide.md#在项目外聊天) · [编辑消息并重发](docs/everyday-guide.md#修改已经发出的消息) · [打开交付文件](docs/everyday-guide.md#打开回复里交付的文件) |
-| 任务进展与用量 | [设置无进展超时](docs/everyday-guide.md#progress-timeout) · [后台任务通知](docs/everyday-guide.md#desktop-notifications) · [选择轮次统计范围](docs/everyday-guide.md#编辑后为什么有两种轮数) · [查看 token 用量和上下文窗口](docs/everyday-guide.md#token-context) |
-| 使用习惯 | [记住权限预设](docs/everyday-guide.md#remember-permissions) · [固定 Windows 窗口标题](docs/everyday-guide.md#window-title) · [在 Windows 使用 Git Bash](docs/everyday-guide.md#git-bash) |
+| Switch model sources or change execution engines in the composer | [OFM free models](docs/model-harness-architecture.md#第三方模型插件) · [MiniMax official account](docs/minimax-code.md) · [Channel & engine adaptation scope](docs/harness-adaptation.md) |
+| Use OPL Gateway models in Codex | One-click setup in DSH under **Settings → OPL Gateway → Configure External Codex**. Windows supports native or WSL; macOS uses the system Keychain. [Setup steps](docs/first-run.md#在-codex-中使用-opl-网关) |
+| Assign engines to team roles or delegate across engines | [DSH teams & roles](docs/cross-harness-team.md) · [Delegate tasks from Codex](docs/codex-task-delegation.md) |
+| Manage long conversation context | The DSH engine enables [Billion Context](https://github.com/ranxianglei/billion-context) by default. Run `/acp` in a new session to check compaction status, or disable/uninstall it under **Plugins → Installed Plugins** and restart to restore DSH's built-in compaction. |
+| Search the web in chat | After signing in to OPL Gateway, web search defaults to **GPT-6.2 Sol** through the gateway with no extra search key required. If you have a DeepSeek official API key configured, choose **DeepSeek Search API** under **Settings → Web Search & Fetch → Search**. |
+| Desktop automation (Computer Use) | Provided directly by the native `@deepseek-ai/dsh-cua-bundle` plugin bundled with unmodified official DSH Desktop, following official plugin enablement and permissions. |
+| Conversations & files | [Chat outside a project](docs/everyday-guide.md#在项目外聊天) · [Edit & resend a message](docs/everyday-guide.md#修改已经发出的消息) · [Open delivered files](docs/everyday-guide.md#打开回复里交付的文件) |
+| Progress & usage | [Set progress timeout](docs/everyday-guide.md#progress-timeout) · [Desktop notifications](docs/everyday-guide.md#desktop-notifications) · [Choose turn-count scope](docs/everyday-guide.md#编辑后为什么有两种轮数) · [Inspect token usage & context window](docs/everyday-guide.md#token-context) |
+| Preferences | [Remember permission presets](docs/everyday-guide.md#remember-permissions) · [Pin Windows window title](docs/everyday-guide.md#window-title) · [Use Git Bash on Windows](docs/everyday-guide.md#git-bash) |
 
-## 更新与数据
+## Updates & Data
 
-| 更新对象 | 操作入口 |
+| Component | Where to update |
 | --- | --- |
-| 官方 DSH 桌面 | 使用 DeepSeek Harness 自带的更新入口。 |
-| OPL 增强层 | 在「通用设置 → 更新」查看可用版本。发行页提供摘要时，版本号下方会列出更新内容。兼容更新准备好后可点「立即更新」。 |
-| 执行引擎与自定义 ACP | 在「设置 → 执行引擎与协作」选择内置引擎一键安装/更新，或添加自定义标准 ACP 引擎。标注「单独管理」的引擎通过原安装渠道更新。[引擎更新指南](docs/model-harness-guide.md#更新引擎) |
-| OFM 插件 | 在「OFM 模型服务」使用插件自己的升级入口。 |
+| Official DSH Desktop | Use DeepSeek Harness's built-in updater. |
+| OPL Enhancement Suite | Check available versions under **General Settings → Updates**. Release summaries appear below the version number when provided; click **Update Now** once a compatible update is ready. |
+| Execution Engines & Custom ACP | One-click install or update built-in engines, or add custom standard ACP engines under **Settings → Execution Engines & Collaboration**. Engines marked **Managed Separately** update via their original install channel. [Engine update guide](docs/model-harness-guide.md#更新引擎) |
+| OFM Plugin | Use the plugin's own upgrade entry inside **OFM Model Service**. |
 
-重新安装会保留登录、会话和设置。官方桌面的数据位于 `~/.dsh`，增强包及缓存保存在 OPL DSH Suite。[版本与发行说明](https://github.com/gaofeng21cn/opl-dsh/releases/latest) · [数据位置与开发说明](docs/development.md)
+Reinstalling preserves logins, sessions, and settings. Official Desktop data is stored in `~/.dsh`, while enhancement bundles and caches live in `OPL DSH Suite`. [Releases & release notes](https://github.com/gaofeng21cn/opl-dsh/releases/latest) · [Data locations & development guide](docs/development.md)
 
-## 关于
+## About
 
-OPL DSH 由 One Person Lab 独立维护，与 DeepSeek 官方无隶属关系。桌面、会话和权限由官方 DeepSeek Harness 或所选执行引擎提供。[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) · [文档导航](docs/README.md) · [模型与 Harness 架构](docs/model-harness-architecture.md) · [兼容性验证](docs/compatibility.md)
+OPL DSH is independently maintained by One Person Lab and is not affiliated with DeepSeek. Desktop runtime, sessions, and permissions are provided by official DeepSeek Harness or your chosen execution engine. [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) · [Documentation Index](docs/README.md) · [Model & Harness Architecture](docs/model-harness-architecture.md) · [Compatibility Qualification](docs/compatibility.md)
 
-采用 [MIT 许可](LICENSE)，来源声明见 [NOTICE](NOTICE)。
+Licensed under the [MIT License](LICENSE); source attributions are in [NOTICE](NOTICE).
