@@ -3,7 +3,6 @@ import { openaiProvider } from '@earendil-works/pi-ai/providers/openai'
 import { anthropicProvider } from '@earendil-works/pi-ai/providers/anthropic'
 import { xaiProvider } from '@earendil-works/pi-ai/providers/xai'
 import { googleProvider } from '@earendil-works/pi-ai/providers/google'
-import { opencodeProvider } from '@earendil-works/pi-ai/providers/opencode'
 import { streamSimple as streamResponses } from '@earendil-works/pi-ai/api/openai-responses'
 import { streamSimple as streamMessages } from '@earendil-works/pi-ai/api/anthropic-messages'
 import { streamSimple as streamCompletions } from '@earendil-works/pi-ai/api/openai-completions'
@@ -44,12 +43,12 @@ function catalogModel(entry: (typeof GATEWAY_MODEL_INPUT_DEFAULTS)[number]) {
     grok: xaiProvider(),
     gemini: googleProvider(),
   }
-  const provider =
-    entry.group === 'gemini' && entry.id === 'gemini-3.1-pro'
-      ? opencodeProvider()
-      : providers[entry.group]
-  const found = provider.getModels().find((model) => model.id === entry.id)
-  if (found) return found
+  const provider = providers[entry.group]
+  // The Google catalog uses the preview ID for the Gateway's Gemini 3.1 Pro route.
+  const providerModelId =
+    entry.group === 'gemini' && entry.id === 'gemini-3.1-pro' ? 'gemini-3.1-pro-preview' : entry.id
+  const found = provider.getModels().find((model) => model.id === providerModelId)
+  if (found) return { ...found, id: entry.id }
   if (entry.group === 'codex' && ['gpt-6.2-astra', 'gpt-6.2-sol'].includes(entry.id)) {
     const template = provider.getModels().find((model) => model.id === 'gpt-6-astra')!
     return { ...template, id: entry.id, name: entry.id }
@@ -395,6 +394,7 @@ describe('exact Gateway input defaults', () => {
           content: expect.arrayContaining([expect.objectContaining(image)]),
         }),
       ])
+      expect(payloads[0]).toMatchObject({ model: entry.id })
       expect(payloads[0]).toMatchObject(
         entry.group === 'gemini' || source.api === 'anthropic-messages'
           ? { messages: content }
