@@ -155,6 +155,122 @@ const start = (s: HarnessService, cwd: string, taskId = 'task') =>
   })
 const wait = (s: HarnessService, id: string) => s.wait({ sessionId: id }, AbortSignal.timeout(8000))
 
+describe('historical session admission', { timeout: 15_000 }, () => {
+  it.each(['legacy journal', 'per-session files'] as const)(
+    'keeps retired full-access histories readable from %s while active sessions continue',
+    async (generation) => {
+      const { service, root, options, ctx } = await setup()
+      const ordinary = await start(service, root, 'ordinary-before-upgrade')
+      await service.prompt({
+        sessionId: ordinary.id,
+        text: 'before-upgrade',
+        operationId: 'before-upgrade',
+      })
+      expect((await wait(service, ordinary.id)).state).toBe('completed')
+      await service.dispose()
+      const [saved] = await new HarnessSessionStore(options.home).load()
+      const retired = ['step-code', 'mimo-code', 'zcode', 'pool', 'removed-custom-acp'].map(
+        (harnessRef) => ({
+          ...saved!,
+          id: `historical-${harnessRef}`,
+          harnessRef,
+          combination: `${harnessRef}/historical-model`,
+          sandbox: 'full-access' as const,
+          extension: { retained: true },
+        }),
+      )
+      const restoredOptions = { ...options, home: join(root, `restored-${generation}`) }
+      const store = new HarnessSessionStore(restoredOptions.home)
+      await mkdir(store.directory, { recursive: true })
+      const legacyBytes = JSON.stringify([saved, ...retired], null, 2) + '\n'
+      if (generation === 'legacy journal') await writeFile(store.legacyFilename, legacyBytes)
+      else await store.saveChanged([saved!, ...retired])
+      const restored = new HarnessService(ctx, restoredOptions)
+      cleanups.push(() => restored.dispose())
+
+      for (const historical of retired) {
+        expect(await restored.snapshot({ sessionId: historical.id })).toMatchObject(historical)
+        await expect(
+          restored.start({
+            combination: historical.combination,
+            cwd: root,
+            existingSessionId: historical.id,
+          }),
+        ).rejects.toThrow('尚未安装对应 Harness 适配器')
+        await expect(
+          restored.prompt({
+            sessionId: historical.id,
+            text: 'must-not-send-retired',
+            operationId: 'must-not-send-retired',
+          }),
+        ).rejects.toThrow('没有兼容的 Harness 适配器')
+        expect(await restored.snapshot({ sessionId: historical.id })).toMatchObject(historical)
+        expect(JSON.parse(await readFile(store.filename(historical.id), 'utf8'))).toEqual(
+          historical,
+        )
+      }
+      await restored.prompt({
+        sessionId: ordinary.id,
+        text: 'active-after-upgrade',
+        operationId: 'active-after-upgrade',
+      })
+      expect((await wait(restored, ordinary.id)).state).toBe('completed')
+      const fresh = await start(restored, root, 'new-after-upgrade')
+      await restored.prompt({
+        sessionId: fresh.id,
+        text: 'new-after-upgrade',
+        operationId: 'new-after-upgrade',
+      })
+      expect((await wait(restored, fresh.id)).state).toBe('completed')
+      expect(await readFile(join(root, 'calls.txt'), 'utf8')).toBe(
+        'before-upgrade\nactive-after-upgrade\nnew-after-upgrade\n',
+      )
+      if (generation === 'legacy journal')
+        expect(await readFile(store.legacyFilename, 'utf8')).toBe(legacyBytes)
+    },
+  )
+
+  it('rechecks full-access support for an open connection and a loaded historical session before sending', async () => {
+    const { service, root, options, ctx } = await setup()
+    const ordinary = await service.start({
+      combination: GROK_COMBINATION,
+      cwd: root,
+      taskId: 'full-access-history',
+      origin: { kind: 'codex', sessionId: 'parent' },
+      sandbox: 'full-access',
+    })
+    await service.prompt({ sessionId: ordinary.id, text: 'authorized-once', operationId: 'first' })
+    expect((await wait(service, ordinary.id)).state).toBe('completed')
+    const adapter = adapterFor('grok-build', ordinary.modelRef)!
+    const permissions = adapter.capabilities.permissions
+    adapter.capabilities.permissions = ['read-only']
+    cleanups.push(async () => {
+      adapter.capabilities.permissions = permissions
+    })
+    const prepare = vi.mocked(adapter.prepare!).mockClear()
+    const request = {
+      sessionId: ordinary.id,
+      text: 'must-not-send-unverified',
+      operationId: 'unverified',
+    }
+    await expect(service.prompt(request)).rejects.toThrow('没有经过验证的官方 full-access 路径')
+    await service.dispose()
+    const restored = new HarnessService(ctx, options)
+    cleanups.push(() => restored.dispose())
+    expect(await restored.snapshot({ sessionId: ordinary.id })).toMatchObject({
+      sandbox: 'full-access',
+      turns: [{ operationId: 'first', state: 'completed' }],
+    })
+    await expect(restored.prompt(request)).rejects.toThrow('没有经过验证的官方 full-access 路径')
+    expect(prepare).not.toHaveBeenCalled()
+    expect((await new HarnessSessionStore(options.home).load())[0]).toMatchObject({
+      sandbox: 'full-access',
+      turns: [{ operationId: 'first', state: 'completed' }],
+    })
+    expect(await readFile(join(root, 'calls.txt'), 'utf8')).toBe('authorized-once\n')
+  })
+})
+
 it('shares concurrent execution catalog reads', async () => {
   const { service } = await setup()
   const resolver = (service as unknown as { modelResolver: { resolve: () => Promise<unknown> } })

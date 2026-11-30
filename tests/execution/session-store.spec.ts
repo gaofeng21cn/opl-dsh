@@ -76,6 +76,69 @@ describe('per-session durable storage', () => {
     },
   )
 
+  it.each(['legacy journal', 'per-session files'] as const)(
+    'loads historical full-access records alongside active sessions from %s without changing their data',
+    async (generation) => {
+      const { root, store } = await fixture()
+      const sessions = ['step-code', 'mimo-code', 'zcode', 'pool', 'removed-custom-acp'].map(
+        (harnessRef): HarnessSession & { extension: { retained: boolean } } => ({
+          ...record(harnessRef),
+          harnessRef,
+          combination: `${harnessRef}/historical-model`,
+          sandbox: 'full-access',
+          extension: { retained: true },
+          turns: [
+            {
+              operationId: `operation-${harnessRef}`,
+              state: 'completed',
+              prompt: 'saved prompt',
+              text: 'saved response',
+              fingerprint: 'saved-fingerprint',
+              tools: [
+                {
+                  id: 'saved-tool',
+                  title: 'Saved tool',
+                  status: 'completed',
+                  kind: 'read',
+                  outputJson: '{"saved":true}',
+                },
+              ],
+            },
+          ],
+        }),
+      )
+      const ordinary = { ...record('ordinary'), sandbox: 'full-access' as const }
+      const expected = [...sessions, ordinary]
+      const sourceBytes = new Map<string, string>()
+      if (generation === 'legacy journal') {
+        const bytes = JSON.stringify(expected, null, 2) + '\n'
+        sourceBytes.set(store.legacyFilename, bytes)
+        await writeFile(store.legacyFilename, bytes)
+      } else {
+        await mkdir(store.directory, { recursive: true })
+        for (const session of expected) {
+          const bytes = JSON.stringify(session, null, 2) + '\n'
+          sourceBytes.set(store.filename(session.id), bytes)
+          await writeFile(store.filename(session.id), bytes)
+        }
+      }
+      const restored = await store.load()
+      expect(restored).toHaveLength(expected.length)
+      expect(restored).toEqual(expect.arrayContaining(expected))
+      expect(await store.saveChanged(restored)).toEqual([])
+      for (const [filename, bytes] of sourceBytes)
+        expect(await readFile(filename, 'utf8')).toBe(bytes)
+
+      const fresh = { ...record('new-session'), sandbox: 'workspace' as const }
+      await store.saveChanged([...restored, fresh])
+      const reloaded = await new HarnessSessionStore(root).load()
+      expect(reloaded).toHaveLength(expected.length + 1)
+      expect(reloaded).toEqual(expect.arrayContaining([...expected, fresh]))
+      for (const [filename, bytes] of sourceBytes)
+        expect(await readFile(filename, 'utf8')).toBe(bytes)
+    },
+  )
+
   it('preserves legacy bytes and unknown fields while migrating once', async () => {
     const { root, store } = await fixture()
     const legacy = [{ ...record('one'), futureExtension: { owner: 'retain-me' } }]
@@ -122,22 +185,40 @@ describe('per-session durable storage', () => {
     expect(await new HarnessSessionStore(root).load()).toContainEqual(one)
   })
 
-  it.each([
-    { sandbox: 'full-access', harnessRef: 'unverified-harness' },
-    { origin: { kind: 'unknown', sessionId: 'parent' } },
-    { modelRef: { provider: 'opl-gateway' } },
-    {
-      turns: [
-        { operationId: 'op', state: 'unknown', prompt: '', text: '', fingerprint: '', tools: [] },
-      ],
+  it.each(
+    [
+      { sandbox: 'unrestricted', harnessRef: 'step-code' },
+      { harnessRef: '' },
+      { createdAt: 'invalid timestamp' },
+      { origin: { kind: 'unknown', sessionId: 'parent' } },
+      { modelRef: { provider: 'opl-gateway' } },
+      {
+        turns: [
+          { operationId: 'op', state: 'unknown', prompt: '', text: '', fingerprint: '', tools: [] },
+        ],
+      },
+    ].flatMap((invalid) =>
+      ['legacy journal', 'per-session files'].map((generation) => ({ generation, invalid })),
+    ),
+  )(
+    'rejects structurally corrupted records and retains their source: %j',
+    async ({ generation, invalid }) => {
+      const { store } = await fixture()
+      const session = { ...record('bad'), ...invalid }
+      const filename =
+        generation === 'legacy journal' ? store.legacyFilename : store.filename(session.id)
+      await mkdir(store.directory, { recursive: true })
+      const bytes = JSON.stringify(generation === 'legacy journal' ? [session] : session)
+      await writeFile(filename, bytes)
+      await expect(store.load()).rejects.toThrow('原文件已保留')
+      expect(await readFile(filename, 'utf8')).toBe(bytes)
+      await expect(
+        readFile(join(store.directory, 'migration-complete.json')),
+      ).rejects.toMatchObject({
+        code: 'ENOENT',
+      })
     },
-  ])('rejects corrupted permission, origin, model, or turn boundaries: %j', async (invalid) => {
-    const { store } = await fixture()
-    const bytes = JSON.stringify([{ ...record('bad'), ...invalid }])
-    await writeFile(store.legacyFilename, bytes)
-    await expect(store.load()).rejects.toThrow('原文件已保留')
-    expect(await readFile(store.legacyFilename, 'utf8')).toBe(bytes)
-  })
+  )
 
   it('refuses invalid persisted records without overwriting the source', async () => {
     const { store } = await fixture()
