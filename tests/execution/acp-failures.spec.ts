@@ -56,6 +56,34 @@ it('reports a Gateway Gemini 502 with the upstream-specific message', async () =
   )
 })
 
+it.each([
+  {
+    error: {
+      code: 'HARNESS_PROVIDER_TIMEOUT',
+      data: {
+        httpStatus: 504,
+        errorName: 'responseStreamDisconnected',
+        oplTurnSettled: true,
+        oplConnectionClosed: true,
+      },
+    },
+  },
+  { result: { stopReason: 'cancelled', _meta: { oplConnectionClosed: true } } },
+])('retires a stopped Antigravity bridge before the process exits', async (terminalReply) => {
+  const instance = connect(`
+    require('node:readline').createInterface({input:process.stdin}).on('line', line => {
+      const request=JSON.parse(line)
+      process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:request.id,...${JSON.stringify(terminalReply)}})+'\\n')
+    })
+  `)
+  const turn = instance.request('session/prompt', {})
+  if (terminalReply.error)
+    await expect(turn).rejects.toThrow(/HTTP 504.*responseStreamDisconnected/)
+  else await expect(turn).resolves.toMatchObject({ stopReason: 'cancelled' })
+  expect(instance.closed).toBe(true)
+  await expect(instance.request('session/set_config_option', {})).rejects.toThrow('通道已关闭')
+})
+
 it('keeps internal failures inconclusive and does not reflect provider diagnostics', async () => {
   const instance = connect(`
     require('node:readline').createInterface({input:process.stdin}).on('line', line => {

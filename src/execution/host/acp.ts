@@ -230,16 +230,24 @@ export class AcpProcess {
           if (p.firstProgressTimer) clearTimeout(p.firstProgressTimer)
           this.pending.delete(m.id)
           this.stderrObservers.delete(m.id)
+          const details = object(object(m.error).data)
           if (m.error) {
             p.reject(
               new HarnessRequestError(
-                `${harnessFailure(object(m.error).code, object(m.error).data)}（${requestStage(p.method)}）`,
+                `${harnessFailure(object(m.error).code, details)}（${requestStage(p.method)}）`,
                 p.method,
                 object(m.error).code,
-                object(m.error).data,
+                details,
               ),
             )
           } else p.resolve(m.result)
+          // The owned bridge has cleaned up its CLI but may not have exited yet.
+          // Retire the connection before admitting a new turn on the same session.
+          if (
+            details.oplConnectionClosed === true ||
+            object(object(m.result)._meta).oplConnectionClosed === true
+          )
+            this.fail('Harness 连接已结束')
         } else if (m.method === 'session/update') {
           this.observePromptProgress(m.method, m.params)
           this.update(m.params)
