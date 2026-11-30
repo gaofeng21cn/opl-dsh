@@ -1,5 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { resolveSlotLabel, type SlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
+import { SUPPRESSED_OFM_ONBOARDING_IDS } from './ofm-popup-guard.ts'
 
 /** One OPL settings order; section ids keep official navigation and deep links intact. */
 export const SETTINGS_ORDER = {
@@ -129,6 +130,7 @@ export function installSettingsSectionTitleNormalization(ctx: Context): () => vo
     options: {
       id?: string | undefined
       order?: number | undefined
+      priority?: number | undefined
       label?: SlotLabel | undefined
     }
   }
@@ -148,6 +150,10 @@ export function installSettingsSectionTitleNormalization(ctx: Context): () => vo
   const originalEntries = rawSlots.entries
   if (typeof originalEntries !== 'function') return () => {}
 
+  const isSuppressedOnboardingEntry = (entry: SettingsSectionEntry) =>
+    SUPPRESSED_OFM_ONBOARDING_IDS.has(entry.options?.id ?? '') &&
+    (entry.options?.priority ?? 0) >= 0
+
   const filteredCache = new WeakMap<
     readonly SettingsSectionEntry[],
     readonly SettingsSectionEntry[]
@@ -155,11 +161,16 @@ export function installSettingsSectionTitleNormalization(ctx: Context): () => vo
   const wrappedEntries = function (this: unknown, key: string): readonly SettingsSectionEntry[] {
     const target = this === slots || this === undefined ? rawSlots : this
     const list = originalEntries.call(target, key)
-    if (key !== 'settings.section') return list
-    if (!list.some((entry) => HIDDEN_SETTINGS_SECTION_IDS.has(entry.options?.id ?? ''))) return list
+    const predicate =
+      key === 'settings.section'
+        ? (entry: SettingsSectionEntry) => HIDDEN_SETTINGS_SECTION_IDS.has(entry.options?.id ?? '')
+        : key === 'settings.onboarding'
+          ? isSuppressedOnboardingEntry
+          : undefined
+    if (!predicate || !list.some(predicate)) return list
     let filtered = filteredCache.get(list)
     if (!filtered) {
-      filtered = list.filter((entry) => !HIDDEN_SETTINGS_SECTION_IDS.has(entry.options?.id ?? ''))
+      filtered = list.filter((entry) => !predicate(entry))
       filteredCache.set(list, filtered)
     }
     return filtered
@@ -181,19 +192,17 @@ export function installSettingsSectionTitleNormalization(ctx: Context): () => vo
     }
   >()
   const notifiedHidden = new WeakSet<object>()
+  const notifiedOnboarding = new WeakSet<object>()
   let refreshing = false
 
-  const bumpSettingsVersion = () => {
+  const bumpSlotVersion = (name: 'settings.section' | 'settings.onboarding', syncId: string) => {
     if (refreshing || typeof slots.register !== 'function') return
     refreshing = true
     try {
-      const dispose = slots.register(
-        { name: 'settings.section', id: '__opl-section-title-sync', order: 99_999 },
-        () => null,
-      )
+      const dispose = slots.register({ name, id: syncId, order: 99_999 }, () => null)
       dispose()
     } catch {
-      // Skip forced refresh if settings.section is not yet declared in a unit fixture.
+      // Skip forced refresh if the slot is not yet declared in a unit fixture.
     } finally {
       refreshing = false
     }
@@ -230,13 +239,33 @@ export function installSettingsSectionTitleNormalization(ctx: Context): () => vo
       if (normalizedOrder !== undefined) entry.options.order = normalizedOrder
       changed = true
     }
-    if (triggerRefresh && (changed || hadNewHidden)) bumpSettingsVersion()
+    if (triggerRefresh && (changed || hadNewHidden)) {
+      bumpSlotVersion('settings.section', '__opl-section-title-sync')
+    }
+  }
+
+  const applyOnboardingSuppression = (triggerRefresh: boolean) => {
+    if (refreshing) return
+    let hadNewSuppressed = false
+    for (const entry of originalEntries.call(rawSlots, 'settings.onboarding')) {
+      if (!isSuppressedOnboardingEntry(entry) || notifiedOnboarding.has(entry)) continue
+      notifiedOnboarding.add(entry)
+      hadNewSuppressed = true
+    }
+    if (triggerRefresh && hadNewSuppressed) {
+      bumpSlotVersion('settings.onboarding', '__opl-onboarding-sync')
+    }
   }
 
   applyNormalization(true)
-  const unsubscribe = slots.subscribe('settings.section', () => applyNormalization(true))
+  applyOnboardingSuppression(true)
+  const unsubscribeSection = slots.subscribe('settings.section', () => applyNormalization(true))
+  const unsubscribeOnboarding = slots.subscribe('settings.onboarding', () =>
+    applyOnboardingSuppression(true),
+  )
   return () => {
-    unsubscribe()
+    unsubscribeSection()
+    unsubscribeOnboarding()
     const rawList = originalEntries.call(rawSlots, 'settings.section')
     let restored = false
     for (const entry of rawList) {
@@ -252,6 +281,9 @@ export function installSettingsSectionTitleNormalization(ctx: Context): () => vo
     const hadHidden = rawList.some((entry) =>
       HIDDEN_SETTINGS_SECTION_IDS.has(entry.options?.id ?? ''),
     )
+    const hadSuppressedOnboarding = originalEntries
+      .call(rawSlots, 'settings.onboarding')
+      .some(isSuppressedOnboardingEntry)
     if ((rawSlots as Record<PropertyKey, unknown>).entries === wrappedEntries) {
       if (hadOwnEntries && originalEntriesDescriptor) {
         Object.defineProperty(rawSlots, 'entries', originalEntriesDescriptor)
@@ -259,7 +291,8 @@ export function installSettingsSectionTitleNormalization(ctx: Context): () => vo
         delete (rawSlots as Record<string, unknown>).entries
       }
     }
-    if (restored || hadHidden) bumpSettingsVersion()
+    if (restored || hadHidden) bumpSlotVersion('settings.section', '__opl-section-title-sync')
+    if (hadSuppressedOnboarding) bumpSlotVersion('settings.onboarding', '__opl-onboarding-sync')
   }
 }
 

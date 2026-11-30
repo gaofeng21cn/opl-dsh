@@ -123,6 +123,7 @@ it('keeps cordis.patch.yml free of llm-pi-ai and ships current Gemini defaults i
   const patch = parse(await readFile(new URL('../../cordis.patch.yml', import.meta.url), 'utf8'))
   expect(patch.find((entry: { id: string }) => entry.id === 'llm-pi-ai')).toBeUndefined()
   expect(DEFAULT_GATEWAY_CHANNELS.gemini.models!.map((model) => model.id)).toEqual([
+    'gemini-4-neon',
     'gemini-4-carbon',
     'gemini-4-hydrogen',
   ])
@@ -544,6 +545,7 @@ describe('protocol prefixes and bundle-owned migration', () => {
     ['codex', 'openai-responses', 'gpt-6.1-terra'],
     ['gemini', 'openai-completions', 'gemini-4-carbon'],
     ['gemini', 'openai-completions', 'gemini-4-hydrogen'],
+    ['gemini', 'openai-completions', 'gemini-4-neon'],
     ['gemini', 'openai-completions', 'gemini-4-argon'],
     ['gemini', 'openai-completions', 'gemini-3.8-flash'],
   ])(
@@ -561,6 +563,11 @@ describe('protocol prefixes and bundle-owned migration', () => {
     [
       { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', input: ['text', 'image'] },
       { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', input: ['text', 'image'] },
+      { id: 'gemini-4-neon', name: 'Gemini 4 Neon', input: ['text', 'image'] },
+    ],
+    [
+      { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', input: ['text', 'image'] },
+      { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', input: ['text', 'image'] },
     ],
     [
       { id: 'gemini-3.1-pro', name: 'Gemini 3.1 Pro' },
@@ -571,30 +578,26 @@ describe('protocol prefixes and bundle-owned migration', () => {
       { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' },
       { id: 'gemini-3.1-pro', name: 'Gemini 3.1 Pro' },
     ],
-  ])(
-    'upgrades an untouched legacy Gemini catalog to Carbon and Hydrogen: %j',
-    async (...legacyModels) => {
-      const f = fixture()
-      const profile = {
-        displayName: 'OPL Gateway · Gemini',
-        api: 'openai-completions',
-        baseURL: 'https://gateway.medopl.com/v1',
-        apiKeyEnv: 'OPL_GATEWAY_GEMINI_API_KEY',
-        models: legacyModels,
-      }
-      f.state['opl-suite'].gatewayChannels.gemini = profile
-      f.users['opl-suite'].gatewayChannels.gemini = structuredClone(profile)
-      await migrateLegacyGatewaySettings(f.ctx)
-      expect(f.state['opl-suite'].gatewayChannels.gemini.models).toEqual([
-        { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', input: ['text', 'image'] },
-        { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', input: ['text', 'image'] },
-      ])
-      await migrateLegacyGatewaySettings(f.ctx)
-      expect(f.settings.mutate).toHaveBeenCalledTimes(
-        legacyModels[0]?.id === 'gemini-4-carbon' ? 0 : 1,
-      )
-    },
-  )
+  ])('upgrades an untouched legacy Gemini catalog to include Neon: %j', async (...legacyModels) => {
+    const f = fixture()
+    const profile = {
+      displayName: 'OPL Gateway · Gemini',
+      api: 'openai-completions',
+      baseURL: 'https://gateway.medopl.com/v1',
+      apiKeyEnv: 'OPL_GATEWAY_GEMINI_API_KEY',
+      models: legacyModels,
+    }
+    f.state['opl-suite'].gatewayChannels.gemini = profile
+    f.users['opl-suite'].gatewayChannels.gemini = structuredClone(profile)
+    await migrateLegacyGatewaySettings(f.ctx)
+    expect(f.state['opl-suite'].gatewayChannels.gemini.models).toEqual([
+      { id: 'gemini-4-neon', name: 'Gemini 4 Neon', input: ['text', 'image'] },
+      { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', input: ['text', 'image'] },
+      { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', input: ['text', 'image'] },
+    ])
+    await migrateLegacyGatewaySettings(f.ctx)
+    expect(f.settings.mutate).toHaveBeenCalledTimes(1)
+  })
 
   it('preserves an edited Gemini catalog even when its model IDs match the old defaults', async () => {
     const f = fixture()

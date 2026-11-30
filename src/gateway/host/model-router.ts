@@ -3,7 +3,7 @@ import { LlmAdapter, ReasoningEffortId, resolveRetryPolicy } from '@deepseek-ai/
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { GatewayGroupId } from '../contracts/groups.ts'
 import { modelDefaultEffort } from '../../shared/model-reasoning.ts'
-import { displayModelName, isRetiredModel } from '../../shared/models.ts'
+import { compareGatewayModels, displayModelName, isRetiredModel } from '../../shared/models.ts'
 import { DEFAULT_GATEWAY_RETRY_POLICY } from './config.ts'
 export const OPENAI_PROVIDER = 'opl-gateway-openai'
 export interface GatewayModelRoute {
@@ -15,16 +15,6 @@ export interface GatewayModelRoute {
 /** Unqualified DeepSeek ids remain stable; other groups have collision-free identities. */
 export const gatewayModelId = (group: GatewayGroupId, id: string) =>
   group === 'deepseek' ? id : `${group}::${id}`
-
-function normalizeModelName(
-  provider: string,
-  fullId: string,
-  rawName: string | undefined,
-  wireId: string,
-): string | undefined {
-  if (rawName && rawName !== wireId && rawName !== fullId) return rawName
-  return displayModelName({ provider, model: fullId }, rawName)
-}
 
 function withReasoning(model: LlmResolvedModelInfo, cli?: readonly string[]): LlmResolvedModelInfo {
   const efforts =
@@ -116,19 +106,19 @@ export class GatewayModelAdapter extends LlmAdapter {
         return (await route.adapter.listModels(route.provider)).flatMap((model) => {
           const id = gatewayModelId(route.group, model.id)
           if (isRetiredModel({ provider, model: id })) return []
-          const name = normalizeModelName(provider, id, model.name, model.id)
+          const name = displayModelName({ provider, model: id }, model.name)
           return [
             {
               ...withReasoning(model, levels?.get(model.id)),
               provider,
               id,
-              ...(name !== undefined ? { name } : {}),
+              name,
             },
           ]
         })
       }),
     )
-    return lists.flat()
+    return lists.flat().sort((left, right) => compareGatewayModels(left.id, right.id))
   }
   private async selection(model: string) {
     // Never infer a group from a model brand or from which request failed.
@@ -150,7 +140,7 @@ export class GatewayModelAdapter extends LlmAdapter {
   ): Promise<LlmResolvedModelInfo> {
     const { route, wireModel } = await this.selection(model)
     const resolved = await route.adapter.resolveModel(route.provider, wireModel, signal)
-    const name = normalizeModelName(provider, model, resolved.name, wireModel)
+    const name = displayModelName({ provider, model }, resolved.name)
     return {
       ...withReasoning(
         resolved,
@@ -158,13 +148,13 @@ export class GatewayModelAdapter extends LlmAdapter {
       ),
       provider,
       id: model,
-      ...(name !== undefined ? { name } : {}),
+      name,
     }
   }
   override async prepareCall(provider: string, model: string, signal?: AbortSignal) {
     const { route, wireModel } = await this.selection(model)
     const call = await route.adapter.prepareCall(route.provider, wireModel, signal)
-    const name = normalizeModelName(provider, model, call.model.name, wireModel)
+    const name = displayModelName({ provider, model }, call.model.name)
     return {
       model: {
         ...withReasoning(
@@ -173,7 +163,7 @@ export class GatewayModelAdapter extends LlmAdapter {
         ),
         provider,
         id: model,
-        ...(name !== undefined ? { name } : {}),
+        name,
       },
       stream: (options: GenerateOptions) => this.dispatch(route, wireModel, call.stream, options),
     }

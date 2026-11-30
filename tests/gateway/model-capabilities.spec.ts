@@ -32,7 +32,7 @@ function connection(group: GatewayGroupId) {
   }
 }
 
-const ANTIGRAVITY_GEMINI_IDS = new Set(['gemini-4-carbon', 'gemini-4-hydrogen'])
+const ANTIGRAVITY_GEMINI_IDS = new Set(['gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon'])
 
 function catalogModel(entry: (typeof GATEWAY_MODEL_INPUT_DEFAULTS)[number]) {
   const providers = {
@@ -101,7 +101,7 @@ describe('exact Gateway input defaults', () => {
   )
 
   it('only fills the approved route/model pairs, preserving unknown and other-family IDs', () => {
-    expect(GATEWAY_MODEL_INPUT_DEFAULTS).toHaveLength(17)
+    expect(GATEWAY_MODEL_INPUT_DEFAULTS).toHaveLength(18)
     const models = [
       { id: 'gpt-6.1-terra-unlisted' },
       { id: 'gpt-future' },

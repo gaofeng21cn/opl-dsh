@@ -3,6 +3,10 @@ import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { HarnessConfigurationError } from '../../acp.ts'
 import { ANTIGRAVITY_GOOGLE_PROVIDER } from '../../../../shared/models.ts'
+import {
+  GOOGLE_ACCOUNT_TIER_ORDER,
+  GOOGLE_ACCOUNT_TIER_SUFFIX,
+} from '../../../../shared/google-account-models.ts'
 import { googleAccountLaunch } from './google-launch.ts'
 import { executablePath } from '../../harness-registry.ts'
 import { systemEnvironment } from '../environment.ts'
@@ -217,14 +221,38 @@ export const antigravityAdapter: HarnessAdapter = {
 function googleSelection(record: HarnessSession, snapshot: AcpSessionSnapshot) {
   const id = record.modelRef.model
   const options = antigravityConfigOption(snapshot.configOptions, ANTIGRAVITY_MODEL_OPTION)
-  const variant = /^(.*)-(low|medium|high|xhigh|max|minimal)$/.exec(id)
+  const variant = GOOGLE_ACCOUNT_TIER_SUFFIX.exec(id)
   if (variant && record.reasoningEffort && record.reasoningEffort !== variant[2])
     throw failure('所选推理档位与账号模型不一致，未发送任务。', snapshot)
   if (options?.values.includes(id))
-    return { model: id, thinking: variant ? undefined : record.reasoningEffort }
+    return {
+      model: id,
+      thinking: variant ? undefined : googleThinking(record, snapshot.configOptions),
+    }
   if (variant && options?.values.includes(variant[1]!))
     return { model: variant[1]!, thinking: variant[2] }
+  if (!variant) {
+    const available = GOOGLE_ACCOUNT_TIER_ORDER.filter((level) =>
+      options?.values.includes(id + '-' + level),
+    )
+    const effort =
+      record.reasoningEffort ??
+      (available.includes('high') ? 'high' : available.includes('medium') ? 'medium' : available[0])
+    if (effort !== undefined) {
+      const model = id + '-' + effort
+      offered(snapshot.configOptions, ANTIGRAVITY_MODEL_OPTION, model, snapshot)
+      return { model, thinking: undefined }
+    }
+  }
   throw failure(`未广告要求的 model=${id}，已停止，未发送任务。`, snapshot)
+}
+
+function googleThinking(record: HarnessSession, configOptions: unknown) {
+  const thought = antigravityConfigOption(configOptions, ANTIGRAVITY_THINKING_OPTION)
+  if (thought)
+    return (
+      record.reasoningEffort ?? (thought.values.includes('high') ? 'high' : thought.currentValue)
+    )
 }
 
 /** Reuse the official Google account and its tools directly over ACP. */
@@ -244,6 +272,7 @@ export const antigravityGoogleAdapter: HarnessAdapter = {
     authentication: 'official-account',
     protocols: [],
     customEndpoint: false,
+    reasoning: 'model-declared',
   },
   matches(ref) {
     return (
@@ -294,17 +323,22 @@ export const antigravityGoogleAdapter: HarnessAdapter = {
       snapshot,
     )
     pinned(configOptions, ANTIGRAVITY_MODEL_OPTION, selection.model, snapshot)
-    if (selection.thinking) {
-      offered(configOptions, ANTIGRAVITY_THINKING_OPTION, selection.thinking, snapshot)
+    // A base-model switch can replace the thinking selector and all its advertised values.
+    const thinking =
+      selection.model === record.modelRef.model && !GOOGLE_ACCOUNT_TIER_SUFFIX.test(selection.model)
+        ? googleThinking(record, configOptions)
+        : selection.thinking
+    if (thinking) {
+      offered(configOptions, ANTIGRAVITY_THINKING_OPTION, thinking, snapshot)
       configOptions = await configure(
         acp,
         sessionId,
         ANTIGRAVITY_THINKING_OPTION,
-        selection.thinking,
+        thinking,
         snapshot,
       )
       pinned(configOptions, ANTIGRAVITY_MODEL_OPTION, selection.model, snapshot)
-      pinned(configOptions, ANTIGRAVITY_THINKING_OPTION, selection.thinking, snapshot)
+      pinned(configOptions, ANTIGRAVITY_THINKING_OPTION, thinking, snapshot)
     }
     return { configOptions, modelId: record.modelRef.model }
   },

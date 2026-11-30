@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import type { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { adapterFor, defaultHarness } from '../../src/execution/host/adapters/index.ts'
+import { piGatewayGeminiLane } from '../../src/execution/host/adapters/pi/pi-models.ts'
 import {
   isOfficialPairing,
   officialHarnessFor,
@@ -28,6 +29,15 @@ describe('official Harness adapter registry', () => {
     const gatewayGemini = { provider: 'opl-gateway', model: 'gemini::gemini-4-carbon' }
     expect(adapterFor('opencode', gatewayGemini)?.id).toBe('opencode')
     expect(defaultHarness(gatewayGemini)).toBe('antigravity')
+    const neon = { provider: 'opl-gateway', model: 'gemini::gemini-4-neon' }
+    expect(defaultHarness(neon)).toBe('antigravity')
+    for (const id of ['dsh', 'antigravity', 'pi', 'opencode'])
+      expect(adapterFor(id, neon)?.id).toBe(id)
+    expect(piGatewayGeminiLane(neon)?.thinkingLevelMap?.xhigh).toBe('xhigh')
+    expect(piGatewayGeminiLane(gatewayGemini)?.thinkingLevelMap?.xhigh).toBeNull()
+    expect(
+      piGatewayGeminiLane({ ...neon, model: 'gemini::gemini-4-hydrogen' })?.thinkingLevelMap?.xhigh,
+    ).toBe('xhigh')
     const account = { provider: 'antigravity-google', model: 'gemini-4-neon-xhigh' }
     expect(defaultHarness(account)).toBe('antigravity')
     expect(adapterFor('antigravity', account)?.capabilities.authentication).toBe('official-account')

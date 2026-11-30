@@ -99,7 +99,7 @@ class StubService extends Service {
 
 it('starts account and notification features before optional settings arrive and follows their lifetime', async () => {
   const ctx = new Context()
-  const rows: { id?: string }[] = []
+  const rows: { id?: string; name?: string; priority?: number }[] = []
   let snapshot: { value?: { enhancedConversationStats: boolean } } = {}
   const listeners = new Set<() => void>()
   const form = {
@@ -133,7 +133,9 @@ it('starts account and notification features before optional settings arrive and
     await ctx.plugin(suite)
     expect(state.gateway).toBe(1)
     expect(state.notifications).toBe(1)
-    expect(rows).toHaveLength(0)
+    expect(rows).toMatchObject([
+      { name: 'settings.onboarding', id: 'our-free-model-announcement', priority: -100 },
+    ])
     const settings = await ctx.plugin({
       apply(provider: Context) {
         new StubService(provider, 'configForms', { get: () => form })

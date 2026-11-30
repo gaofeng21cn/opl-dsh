@@ -37,6 +37,7 @@ export const OFFICIAL_HARNESSES: readonly OfficialHarness[] = [
     id: 'codex',
     officialModels: [
       { provider: 'opl-gateway', model: 'codex::gpt-*' },
+      { provider: 'opl-gateway', model: 'codex::deepseek-flash' },
       { provider: 'our-free-model', model: 'openai/gpt-oss-20b' },
     ],
   },

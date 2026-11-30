@@ -8,6 +8,8 @@ import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { invokeHostRemote } from '../../compat/host/remote-invocation.ts'
 import { withoutRememberingPermission } from '../../compat/host/permission-memory.ts'
 import { modelDefaultEffort } from '../../shared/model-reasoning.ts'
+import { ANTIGRAVITY_GOOGLE_PROVIDER } from '../../shared/models.ts'
+import { GOOGLE_ACCOUNT_TIER_SUFFIX } from '../../shared/google-account-models.ts'
 import type { HarnessReasoningPreflight, SelectModelHarnessRequest } from '../../contracts/types.ts'
 import {
   displayModelName,
@@ -496,11 +498,20 @@ export function replacementFor(
   )
   if (records.length !== 1) return undefined
   const record = records[0]!
+  const base =
+    record.modelRef.provider === ANTIGRAVITY_GOOGLE_PROVIDER &&
+    record.harnessRef === 'antigravity' &&
+    selectedId === 'auto:' + modelRefKey(record.modelRef)
+      ? GOOGLE_ACCOUNT_TIER_SUFFIX.exec(record.modelRef.model)?.[1]
+      : undefined
+  const key = executionModelRefKey(record.modelRef)
+  const baseKey = base && executionModelRefKey({ provider: record.modelRef.provider, model: base })
   const candidates = catalog.combinations.filter(
     (item) =>
       item.enabled &&
       item.harnessRef === record.harnessRef &&
-      executionModelRefKey(item.modelRef) === executionModelRefKey(record.modelRef),
+      (executionModelRefKey(item.modelRef) === key ||
+        (baseKey && item.id === 'auto:' + baseKey && modelRefKey(item.modelRef) === baseKey)),
   )
   return candidates.length === 1 ? { record, definition: candidates[0]! } : undefined
 }

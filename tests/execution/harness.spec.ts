@@ -17,6 +17,7 @@ import {
   createUserMessage,
   createAssistantMessage,
   createToolResultMessage,
+  ReasoningEffortId,
   type GenerateOptions,
   type ToolCallId,
 } from '@deepseek-ai/dsh-llm'
@@ -2206,7 +2207,7 @@ describe('native conversation combinations', () => {
       }
     },
   )
-  it('keeps a DeepSeek OpenAI-protocol channel manual instead of treating it as Codex', async () => {
+  it('defaults the two Gateway DeepSeek routes to their respective execution engines', async () => {
     // This assertion lists every available model, so the machine's own official CLIs
     // must not leak into it: an installed MiniMax Code would legitimately add its own
     // account models and make the expected list environment-dependent.
@@ -2226,9 +2227,12 @@ describe('native conversation combinations', () => {
     ).toHaveLength(1)
     expect(
       catalog.combinations.some(
-        (item) => item.modelRef.model === 'codex::deepseek-flash' && item.harnessRef === 'codex',
+        (item) =>
+          item.modelRef.model === 'codex::deepseek-flash' &&
+          item.harnessRef === 'codex' &&
+          item.isDefault,
       ),
-    ).toBe(false)
+    ).toBe(true)
     expect(catalog.models.filter((item) => item.available).map((item) => item.source)).toEqual([
       'OPL Gateway',
       'OPL Gateway',
@@ -2241,6 +2245,7 @@ describe('native conversation combinations', () => {
     const { service } = await nativeSetup([
       { id: 'gemini::gemini-4-carbon', name: 'Gemini 4 Carbon' },
       { id: 'gemini::gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' },
+      { id: 'gemini::gemini-4-neon', name: 'Gemini 4 Neon' },
       { id: 'gemini::gemini-4-argon', name: 'Gemini 4 Argon' },
       { id: 'gemini::gemini-3.8-flash', name: 'Gemini 3.8 Flash' },
       { id: 'gemini::gemini-3.1-pro', name: 'Gemini 3.1 Pro' },
@@ -2260,6 +2265,11 @@ describe('native conversation combinations', () => {
         harnessRef: 'antigravity',
         isDefault: true,
       },
+      {
+        modelRef: { model: 'gemini::gemini-4-neon' },
+        harnessRef: 'antigravity',
+        isDefault: true,
+      },
     ])
     expect(
       catalog.recommendations
@@ -2268,10 +2278,12 @@ describe('native conversation combinations', () => {
     ).toEqual([
       ['gemini::gemini-4-carbon', 'pi'],
       ['gemini::gemini-4-hydrogen', 'pi'],
+      ['gemini::gemini-4-neon', 'pi'],
     ])
     for (const model of [
       'gemini-4-carbon',
       'gemini-4-hydrogen',
+      'gemini-4-neon',
       'gemini-4-argon',
       'gemini-3.8-flash',
     ])
@@ -2287,7 +2299,7 @@ describe('native conversation combinations', () => {
           }),
         ]),
       )
-    for (const model of ['gemini-4-carbon', 'gemini-4-hydrogen'])
+    for (const model of ['gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon'])
       expect(catalog.supportedPairings).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
@@ -2307,6 +2319,72 @@ describe('native conversation combinations', () => {
       ]),
     )
   })
+
+  it.each(['family', 'legacy'] as const)(
+    'keeps Google account effort and session identity on the %s route',
+    async (kind) => {
+      const provider = 'antigravity-google'
+      const family = 'gemini-4-neon'
+      const model = kind === 'legacy' ? family + '-xhigh' : family
+      const ref = { provider, model }
+      const models = [{ id: model, name: 'Gemini 4 Neon' }]
+      const { service, session, ctx, options, root } = await nativeSetup(models, [
+        { id: provider, name: 'Google' },
+      ])
+      const adapter = adapterFor('antigravity', ref)!
+      vi.spyOn(adapter, 'prepare').mockResolvedValue({
+        home: root,
+        ...commandLaunch(process.execPath, options.prefix),
+        env: systemEnvironment(),
+      })
+      vi.spyOn(adapter, 'authenticate').mockResolvedValue(undefined)
+      const configure = vi
+        .spyOn(adapter, 'configureSession')
+        .mockImplementation(async (_acp, record) => ({
+          modelId: record.modelRef.model,
+        }))
+      vi.spyOn(adapter, 'verifySession').mockReturnValue(undefined)
+      const request = (text: string) => ({
+        ...ref,
+        sessionId: session.id,
+        ...(kind === 'family' ? { reasoningEffort: ReasoningEffortId('xhigh') } : {}),
+        messages: [
+          createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text }] }),
+        ],
+      })
+      const native = vi.fn(async function* () {})
+      await Array.fromAsync(service.conversationStream(request('account-first'), native))
+      const before = (await service.list()).sessions[0]!
+      expect(before).toMatchObject({ modelRef: ref, harnessRef: 'antigravity' })
+
+      if (kind === 'family') {
+        expect(configure).toHaveBeenLastCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            modelRef: ref,
+            reasoningEffort: 'xhigh',
+          }),
+          expect.anything(),
+          expect.anything(),
+        )
+      } else {
+        models.splice(0, 1, { id: family, name: 'Gemini 4 Neon' })
+        await service.dispose()
+        const restored = new HarnessService(ctx, options)
+        cleanups.push(() => restored.dispose())
+        await Array.fromAsync(restored.conversationStream(request('account-resume'), native))
+        const after = (await restored.list()).sessions
+        expect(after).toMatchObject([
+          { id: before.id, acpSessionId: before.acpSessionId, modelRef: ref },
+        ])
+        expect(after[0]?.turns.map(({ prompt }) => prompt)).toEqual([
+          'user: account-first',
+          'user: account-resume',
+        ])
+      }
+      expect(native).not.toHaveBeenCalled()
+    },
+  )
   it('marks a ready OPL Gateway Gemini group available for its official Antigravity defaults', async () => {
     const { service, ctx } = await nativeSetup([])
     const settings = {

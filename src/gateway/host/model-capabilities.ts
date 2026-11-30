@@ -20,6 +20,7 @@ export const GATEWAY_MODEL_INPUT_DEFAULTS = [
   { group: 'grok', id: 'grok-4.7', input: ['text', 'image'] },
   { group: 'gemini', id: 'gemini-4-carbon', input: ['text', 'image'] },
   { group: 'gemini', id: 'gemini-4-hydrogen', input: ['text', 'image'] },
+  { group: 'gemini', id: 'gemini-4-neon', input: ['text', 'image'] },
   { group: 'gemini', id: 'gemini-4-argon', input: ['text', 'image'] },
   { group: 'gemini', id: 'gemini-3.8-flash', input: ['text', 'image'] },
   { group: 'gemini', id: 'gemini-3.1-pro', input: ['text', 'image'] },

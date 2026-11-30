@@ -10,7 +10,7 @@
 
 ## Our Free Model 与渠道适配
 
-默认仅生成厂商官配（DeepSeek → DSH、GPT → Codex CLI、Claude → Claude Code、Gemini → Antigravity CLI、Grok → Grok Build）。OpenCode、Pi、Kilo 的已适配渠道及用户添加的自定义标准 ACP 引擎（`custom-*` 或声明 `adapter: "acp-custom"`）既可在聊天框「执行引擎」就地切换，也可在“自定义默认规则与快捷预设 → 启用与添加组合”中设为默认；不可用组合不进入对话选择列表。`combo:` 虚拟轮换链不加入对话选择器，`step-5-preview-free`、`muse-spark-1.2-contributor-free` 当前从选择器隐藏，`jev-1.13-free` 与 `nvidia/nemotron-3.5-content-safety:free` 明确排除。
+默认组合包括 DeepSeek 原生通道 → DSH、Gateway OpenAI Responses 通道的 GPT 和 DeepSeek Flash → Codex CLI、Claude → Claude Code、Gemini → Antigravity CLI、Grok → Grok Build。OpenCode、Pi、Kilo 的已适配渠道及用户添加的自定义标准 ACP 引擎（`custom-*` 或声明 `adapter: "acp-custom"`）既可在聊天框「执行引擎」就地切换，也可在“自定义默认规则与快捷预设 → 启用与添加组合”中设为默认；不可用组合不进入对话选择列表。`combo:` 虚拟轮换链不加入对话选择器，`step-5-preview-free`、`muse-spark-1.2-contributor-free` 当前从选择器隐藏，`jev-1.13-free` 与 `nvidia/nemotron-3.5-content-safety:free` 明确排除。
 
 - **来源标签与状态**：“OFM 新模型发现”只展示来源当前目录中的模型，不补入已下架条目；发现与已启用列表共用“目录已移除”“未启用”“状态未确认”“不可用”标签（读取失败标记状态未确认，不认定下架）。普通保存保留隐藏配置，“取消全选”或按 Harness 取消同步停用对应隐藏组合；单独“移除”仅停用配置，不删除历史会话。
 - **免费车道与账号车道**：套件通过 OFM 的公开 `/clients` 接口读取免费车道运行端点、Key 与目录并在启动前复核官方注册表，须先在 OFM「本地转发」启用免费车道；账号车道 `our-free-model-region`（保留 `region-limited` 标识）不借用免费车道端点。OpenCode 官方免费通道保留独立来源名称。
@@ -30,9 +30,9 @@
 
 ### Gateway Gemini 路线边界
 
-- **现行模型集合**：`GATEWAY_ANTIGRAVITY_GEMINI_MODELS` 包含 `gemini-4-carbon`、`gemini-4-hydrogen`、`gemini-4-argon` 和 `gemini-3.8-flash`（`gemini-3.1-pro` 已从现行集合退役，仅保留旧配置迁移识别）。
-- **Antigravity CLI（默认官配）**：使用 Gateway 原生 Gemini 端点与该组凭据，无需 Google 账号登录；新建与恢复固定模型及推理档位（Carbon/Argon/3.8 Flash 支持 `low`/`medium`/`high`，Hydrogen 另支持 `xhigh`，未指定时默认 `high`）。支持来源声明的图片输入；Windows 通过独占 profile Hook 使用 Git Bash；仅支持完全访问；仅支持首条消息编辑重开。
-- **OpenCode / Pi（可选备选）**：OpenCode 适配以上全部四项 Gateway Gemini 模型作为备选组合（中途编辑可选 OpenCode）；Pi 适配 `gemini-4-carbon` 与 `gemini-4-hydrogen`（文本输入与完全访问）。Antigravity 失败不自动转发到 OpenCode；自定义 Chat 地址不推断原生 Gemini 地址。
+- **现行模型集合**：`GATEWAY_ANTIGRAVITY_GEMINI_MODELS` 包含 `gemini-4-neon`、`gemini-4-carbon`、`gemini-4-hydrogen`、`gemini-4-argon` 和 `gemini-3.8-flash`（`gemini-3.1-pro` 已从现行集合退役，仅保留旧配置迁移识别）。
+- **Antigravity CLI（默认官配）**：使用 Gateway 原生 Gemini 端点与该组凭据，无需 Google 账号登录；新建与恢复固定模型及推理档位（Carbon/Argon/3.8 Flash 支持 `low`/`medium`/`high`，Neon 和 Hydrogen 另支持 `xhigh`，未指定时默认 `high`）。支持来源声明的图片输入；Windows 通过独占 profile Hook 使用 Git Bash；仅支持完全访问；仅支持首条消息编辑重开。
+- **OpenCode / Pi（可选备选）**：OpenCode 适配以上五项 Gateway Gemini 模型作为备选组合（中途编辑可选 OpenCode）；Pi 适配 `gemini-4-neon`、`gemini-4-carbon` 和 `gemini-4-hydrogen`（文本输入与完全访问）。Antigravity 失败不自动转发到 OpenCode；自定义 Chat 地址不推断原生 Gemini 地址。
 
 ### 渠道错误、编辑与计量边界
 

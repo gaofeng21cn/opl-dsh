@@ -38,6 +38,7 @@ import {
   type SuiteFeatureSettings,
 } from '../shared/client/FeaturePreferences.tsx'
 import { optionalRemote, remoteCall } from '../shared/client/remote-call.ts'
+import { installOfmPopupGuard } from '../shared/client/ofm-popup-guard.ts'
 import { installSettingsSectionTitleNormalization } from '../shared/client/settings-navigation.ts'
 import { NativeShellPreference, nativeShellLabels, type NativeShellApi } from '../shell/client.tsx'
 import type { ExecutionCall } from '../shared/client/remote-call.ts'
@@ -65,6 +66,7 @@ function EmbeddedEngineUpdates({
 export const inject = ['remote', 'slots', 'locale', 'sessions', 'uiConversation', 'uiWorkspace']
 export async function apply(ctx: Context): Promise<void> {
   ctx.effect(() => installSettingsSectionTitleNormalization(ctx))
+  ctx.effect(() => installOfmPopupGuard(ctx))
   await mountRemotes(ctx, [
     'oplSetup',
     'oplFlow',

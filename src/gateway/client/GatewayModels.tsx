@@ -3,7 +3,7 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { GatewayGroupStatus } from '../contracts/account.ts'
 import { gatewayModelChoices } from '../shared/model-choices.ts'
 import { splitProxyHint, summarizeDiscoveryErrors } from './discovery-errors.ts'
-import { displayModelName, gatewayChoiceKey } from '../../shared/models.ts'
+import { compareGatewayModels, displayModelName, gatewayChoiceKey } from '../../shared/models.ts'
 import type { GatewayModelSettings, ModelDraft } from '../contracts/models.ts'
 import css from '../../shared/client/SettingsSection.module.css'
 import type { GatewayCall as Call } from '../../shared/client/remote-call.ts'
@@ -132,8 +132,12 @@ export function GatewayModels({
         const key = gatewayChoiceKey(ref(group.id, model.id))
         if (!models.has(key)) models.set(key, { group: group.id, model })
       }
-  const grouped = (entries: { group: string; model: ModelDraft }[]) => [
-    ...Map.groupBy(entries, (item) => item.model.id),
+  const sortEntries = (
+    left: { group: string; model: ModelDraft },
+    right: { group: string; model: ModelDraft },
+  ) => compareGatewayModels(ref(left.group, left.model.id), ref(right.group, right.model.id))
+  const modelRows = [
+    ...Map.groupBy([...models.values()].sort(sortEntries), (item) => item.model.id),
   ]
   const baseLabel = (model: ModelDraft) =>
     displayModelName({ provider: 'catalog', model: model.id }, model.name)
@@ -203,7 +207,7 @@ export function GatewayModels({
             <div>
               <h3>模型与分组</h3>
               <p className={css.muted}>
-                {grouped([...models.values()]).length} 个可用模型 · 登录后自动同步并随分组凭据切换
+                {modelRows.length} 个可用模型 · 登录后自动同步并随分组凭据切换
               </p>
             </div>
             <button
@@ -385,7 +389,7 @@ export function GatewayModels({
           )}
 
           <div className={css.modelRows}>
-            {grouped([...models.values()]).map(([id, channels]) => (
+            {modelRows.map(([id, channels]) => (
               <div className={css.modelRow} key={id}>
                 <div>
                   <span>{baseLabel(channels[0]!.model)}</span>
@@ -438,6 +442,7 @@ export function GatewayModels({
               <div className={css.modelRows}>
                 {candidates
                   .filter((item) => item.group === selectedGroup)
+                  .sort(sortEntries)
                   .map(({ group, model }) => {
                     const key = ref(group, model.id)
                     return (

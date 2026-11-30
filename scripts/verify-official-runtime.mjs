@@ -497,13 +497,19 @@ async function verifyRemainingRuntime() {
     assert.notEqual(nativeComputerUse?.enabled, true, 'Unsupported Computer Use bundle is enabled')
   }
   const catalog = await harness('catalog')
-  assert(
-    !catalog.combinations.some(
+  for (const [model, engine] of [
+    ['deepseek-flash', 'dsh'],
+    ['codex::deepseek-flash', 'codex'],
+  ]) {
+    const combination = catalog.combinations.find(
       (item) =>
-        item.modelRef.provider === 'opl-gateway' && item.modelRef.model === 'codex::deepseek-flash',
-    ),
-    'DeepSeek through an OpenAI-protocol channel received an automatic pairing',
-  )
+        item.modelRef.provider === 'opl-gateway' &&
+        item.modelRef.model === model &&
+        item.enabled &&
+        item.isDefault,
+    )
+    assert.equal(combination?.harnessRef, engine, `${model} did not default to ${engine}`)
+  }
   const gpt = {
     id: 'accept-gpt-dsh',
     name: 'GPT protocol acceptance',

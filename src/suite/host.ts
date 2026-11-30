@@ -6,6 +6,7 @@ import { UpdateService } from '../updates/host/index.ts'
 /** OPL account, execution and collaboration enhancements for an unmodified DSH Desktop. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
+import type {} from '@deepseek-ai/dsh-system-prompt'
 import * as gateway from '../gateway/host/index.ts'
 import * as conversationStats from '../conversation-stats/host/index.ts'
 import * as suiteControl from '../shared/host/suite-control.ts'
@@ -58,6 +59,33 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     child.provide('oplUpdateRuntime', installUpdateRuntime(child))
   })
   await ctx.plugin(UpdateService)
+  ctx.inject(['systemPrompt'], (scope) => {
+    scope.systemPrompt.section({
+      name: 'opl:progress-updates',
+      order: 9500,
+      retirement: 'The earlier progress-update instructions no longer apply.',
+      text: (context) => {
+        if (!config.dshProgressNarration.get()) return ''
+        const isChild = (meta?: { origin?: string; parentSession?: string }) =>
+          meta?.origin === 'subagent' || meta?.parentSession !== undefined
+        const session = context.session as typeof context.session & {
+          meta?: { origin?: string; parentSession?: string }
+        }
+        if (isChild(session?.header) || isChild(session?.meta)) return ''
+        const tools =
+          context.toolSet?.view?.(context.scope) ??
+          (context.toolSet as ReadonlyMap<string, unknown> | undefined)
+        if (tools?.has?.('structured_output')) return ''
+        return [
+          'Progress updates for multi-step work:',
+          "- When a request will take roughly 3 or more tool calls, multi-file investigation, or a long-running command, write a concise 1–2 sentence update in the user's language before the first tool call explaining your goal and first step.",
+          '- Always emit the progress update and the tool call(s) in the SAME assistant turn — never end a turn with only a status announcement waiting for the user to reply.',
+          '- During execution, add a brief 1–2 sentence update only at meaningful transitions (key finding, change of direction, blocker, or before editing files / running side-effecting commands). Stay silent during simple Q&A, 1–2 step lookups, and routine consecutive reads.',
+          '- Speak to the user in plain language about intent and findings; do not narrate raw tool names, expose hidden reasoning, or repeat progress updates in the final answer.',
+        ].join('\n')
+      },
+    })
+  })
   const executionEnabled = config.executionEnabled?.get() !== false
   const collaborationEnabled = config.collaborationEnabled?.get() !== false
   if (executionEnabled) {

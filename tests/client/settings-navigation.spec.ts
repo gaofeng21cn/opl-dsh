@@ -14,6 +14,43 @@ describe('third-party settings section title normalization', () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
   })
 
+  it('filters only default OFM onboarding registrations and restores them on disposal', () => {
+    const core = new SlotCore()
+    const name = 'settings.onboarding'
+    const id = 'our-free-model-announcement'
+    core.registerFactory(
+      {
+        name: 'fixture.root',
+        scope: 'root',
+        children: { [name]: { kind: 'list', scope: 'root' } },
+      } as never,
+      () => null,
+    )
+    const slots = {
+      entries: core.entries.bind(core),
+      register: core.register.bind(core),
+      subscribe: core.subscribe.bind(core),
+    }
+    slots.register({ name, id, priority: -100 } as never, () => null)
+    slots.register({ name, id } as never, () => null)
+    slots.register({ name, id: 'another-plugin' } as never, () => null)
+    const dispose = installSettingsSectionTitleNormalization({
+      get: () => slots,
+    } as unknown as Context)
+    slots.register({ name, id, priority: 10 } as never, () => null)
+    expect(slots.entries(name).map(({ options }) => [options.id, options.priority ?? 0])).toEqual([
+      [id, -100],
+      ['another-plugin', 0],
+    ])
+    dispose()
+    expect(slots.entries(name).map(({ options }) => [options.id, options.priority ?? 0])).toEqual([
+      [id, -100],
+      [id, 0],
+      ['another-plugin', 0],
+      [id, 10],
+    ])
+  })
+
   it('standardizes known and suffixed third-party titles without touching owned or native pages', () => {
     expect(normalizeThirdPartySectionLabel('bili', 'bili设置')).toBe('Billion Context')
     expect(normalizeThirdPartySectionLabel('bili', 'bili')).toBe('Billion Context')

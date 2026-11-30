@@ -40,6 +40,22 @@ it.each([
   expect(failure.promptSettled).toBe(settled)
 })
 
+it('reports a Gateway Gemini 502 with the upstream-specific message', async () => {
+  const instance = connect(`
+    require('node:readline').createInterface({input:process.stdin}).on('line', line => {
+      const request=JSON.parse(line)
+      process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:request.id,
+        error:{code:'HARNESS_GATEWAY_GEMINI_UPSTREAM',data:{httpStatus:502,oplTurnSettled:true}}})+'\\n')
+    })
+  `)
+  const failure = await instance.request('session/prompt', {}).catch((error) => error)
+  expect(failure).toBeInstanceOf(HarnessRequestError)
+  expect(failure.promptSettled).toBe(true)
+  expect(failure.message).toContain(
+    'Gemini 原生上游接口返回 HTTP 502（通常为网关或上游模型容量异常，非本地引擎故障），已停止本轮请求；请稍后重试或切换其他模型。',
+  )
+})
+
 it('keeps internal failures inconclusive and does not reflect provider diagnostics', async () => {
   const instance = connect(`
     require('node:readline').createInterface({input:process.stdin}).on('line', line => {

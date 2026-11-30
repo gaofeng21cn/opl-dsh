@@ -21,7 +21,8 @@ export const codexAdapter: HarnessAdapter = {
     autoReview: 'official',
   },
   matches: (ref) =>
-    (ref.provider === 'opl-gateway' && ref.model.startsWith('codex::gpt-')) ||
+    (ref.provider === 'opl-gateway' &&
+      (ref.model.startsWith('codex::gpt-') || ref.model === 'codex::deepseek-flash')) ||
     matchesOfmCodexModel(ref.provider, ref.model),
   available: (_ctx, options) => nativeAvailable('Codex CLI', 'codex', options),
   prepare: (ctx, record, options) =>

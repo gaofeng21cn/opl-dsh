@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { GatewayModelAdapter } from '../../src/gateway/host/model-router.ts'
+import { compareGatewayModels, displayModelName } from '../../src/shared/models.ts'
 const request: GenerateOptions = {
   provider: 'opl-gateway',
   model: 'deepseek-flash',
@@ -53,12 +54,12 @@ function setup() {
   return { adapter, deepseek, codex }
 }
 describe('explicit group routing', () => {
-  it('keeps two same-named models independently selectable', async () => {
+  it('keeps the two DeepSeek routes independently selectable', async () => {
     const { adapter, deepseek, codex } = setup()
-    expect((await adapter.listModels('opl-gateway')).map((m) => m.id)).toEqual([
-      'deepseek-flash',
-      'codex::deepseek-flash',
-      'codex::gpt-6-sol',
+    expect((await adapter.listModels('opl-gateway')).map((m) => [m.id, m.name])).toEqual([
+      ['deepseek-flash', 'DeepSeek V4.1 Flash'],
+      ['codex::deepseek-flash', 'DeepSeek V4.1 Flash · OpenAI 协议'],
+      ['codex::gpt-6-sol', 'GPT-6 Sol'],
     ])
     await collect(adapter, { ...request, model: 'codex::deepseek-flash' })
     expect(deepseek).not.toHaveBeenCalled()
@@ -226,6 +227,46 @@ describe('explicit group routing', () => {
 })
 
 describe('canonical presentation and retired model filtering', () => {
+  it('orders families, releases, series, and equivalent channel routes', () => {
+    const ordered = [
+      'deepseek-flash',
+      'codex::deepseek-flash',
+      'codex::GPT-6.2-sol',
+      'codex::gpt-6.2-astra',
+      'codex::gpt-6.2-terra',
+      'codex::gpt-6.2-luna',
+      'codex::gpt-6.1-sol',
+      'codex::gpt-6-sol',
+      'claude::claude-opus-5-5',
+      'aws::claude-opus-5-5',
+      'kiro::claude-opus-5-5',
+      'claude::claude-opus-5-2',
+      'claude::claude-sonnet-5-6',
+      'claude::claude-fable-5-2',
+      'gemini::gemini-4-neon',
+      'gemini::gemini-4-carbon',
+      'gemini::gemini-4-hydrogen',
+      'gemini::gemini-4-argon',
+      'gemini::gemini-3.8-flash',
+      'gemini::gemini-3.1-pro',
+      'grok::grok-4.7',
+      'codex::MiniMax-M3',
+      'codex::MiniMax-M3.1-Flash',
+    ]
+    expect([...ordered].reverse().sort(compareGatewayModels)).toEqual(ordered)
+  })
+
+  it('normalizes Gateway MiniMax names and preserves explicit model labels', () => {
+    const ref = { provider: 'opl-gateway', model: 'codex::MiniMax-M3.1-Flash' }
+    expect(displayModelName(ref, 'MiniMax-M3.1-Flash')).toBe('MiniMax M3.1 Flash')
+    expect(displayModelName({ ...ref, model: 'codex::MiniMax-M3' })).toBe('MiniMax M3')
+    expect(displayModelName(ref, '自选名称')).toBe('自选名称')
+    const deepseek = { ...ref, model: 'codex::deepseek-flash' }
+    expect(displayModelName(deepseek, 'DeepSeek-V4.1-Flash')).toBe(
+      'DeepSeek V4.1 Flash · OpenAI 协议',
+    )
+    expect(displayModelName(deepseek, '自选名称')).toBe('自选名称')
+  })
   it('normalizes bare catalog ids into canonical display names and preserves custom labels', async () => {
     const adapter = new GatewayModelAdapter(
       [
@@ -233,7 +274,11 @@ describe('canonical presentation and retired model filtering', () => {
           group: 'gemini',
           provider: 'opl-gateway-gemini',
           available: async () => true,
-          adapter: new Adapter(async function* () {}, ['gemini-4-carbon', 'gemini-4-hydrogen']),
+          adapter: new Adapter(async function* () {}, [
+            'gemini-4-hydrogen',
+            'gemini-4-neon',
+            'gemini-4-carbon',
+          ]),
         },
         {
           group: 'deepseek',
@@ -252,9 +297,10 @@ describe('canonical presentation and retired model filtering', () => {
     )
     const models = await adapter.listModels('opl-gateway')
     expect(models.map((item) => [item.id, item.name])).toEqual([
+      ['deepseek-flash', '自选名称'],
+      ['gemini::gemini-4-neon', 'Gemini 4 Neon'],
       ['gemini::gemini-4-carbon', 'Gemini 4 Carbon'],
       ['gemini::gemini-4-hydrogen', 'Gemini 4 Hydrogen'],
-      ['deepseek-flash', '自选名称'],
     ])
   })
 })

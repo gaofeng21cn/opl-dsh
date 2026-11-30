@@ -19,6 +19,7 @@ export interface Config {
   enhancedConversationStats: Volatile<boolean>
   /** Keep the desktop window and taskbar title fixed instead of following the active Session. */
   fixedWindowTitle: Volatile<boolean>
+  dshProgressNarration: Volatile<boolean>
   gatewayGroups: Volatile<Record<string, boolean>>
   gatewayCatalogHashes: Volatile<Record<string, string>>
   gatewayCodexModelMigration: Volatile<string>
@@ -58,6 +59,7 @@ export const Config = z.object({
   conversationStats: z.union(['current', 'history']).default('history').volatile(),
   enhancedConversationStats: z.boolean().default(false).volatile(),
   fixedWindowTitle: z.boolean().default(true).volatile(),
+  dshProgressNarration: z.boolean().default(true).volatile(),
   gatewayGroups: z.dict(z.boolean()).default({}).volatile(),
   gatewayCatalogHashes: z.dict(z.string()).default({}).volatile(),
   gatewayCodexModelMigration: z.string().default('').volatile(),

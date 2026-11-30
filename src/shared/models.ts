@@ -70,11 +70,87 @@ export function isSupersededModelDefault(group: string, id: string): boolean {
 
 /** Gateway Gemini models natively paired with the official Antigravity CLI (and OpenCode fallback). */
 export const GATEWAY_ANTIGRAVITY_GEMINI_MODELS = [
+  'gemini-4-neon',
   'gemini-4-carbon',
   'gemini-4-hydrogen',
   'gemini-4-argon',
   'gemini-3.8-flash',
 ] as const
+
+const gatewayGeminiNames = new Map([
+  ['gemini-4-neon', 'Gemini 4 Neon'],
+  ['gemini-4-carbon', 'Gemini 4 Carbon'],
+  ['gemini-4-hydrogen', 'Gemini 4 Hydrogen'],
+  ['gemini-4-argon', 'Gemini 4 Argon'],
+  ['gemini-3.8-flash', 'Gemini 3.8 Flash'],
+  ['gemini-3.1-pro', 'Gemini 3.1 Pro'],
+])
+const gatewayFamilyOrder = ['deepseek', 'gpt', 'claude', 'gemini', 'grok', 'minimax']
+const gatewayDeepSeekOrder = ['deepseek', 'codex']
+const gatewayClaudeChannels = ['claude', 'aws', 'kiro']
+const gatewayClaudeSeries = ['opus', 'sonnet', 'fable', 'haiku']
+const gatewayGeminiOrder = [...gatewayGeminiNames.keys()]
+const gatewayGptOrder = ['sol', 'astra', 'terra', 'luna']
+const gatewayGptId = /^gpt-(\d+(?:\.\d+)?)(?:-(.+))?$/i
+const gatewayClaudeId = /^claude-([a-z]+)-(\d+(?:[.-]\d+)?)/i
+const modelOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+
+const rank = (order: readonly string[], value: string) => {
+  const index = order.indexOf(value.toLowerCase())
+  return index < 0 ? order.length : index
+}
+const gatewayModelParts = (raw: string) => {
+  const separator = raw.indexOf('::')
+  return separator < 0
+    ? (['deepseek', raw] as const)
+    : ([raw.slice(0, separator), raw.slice(separator + 2)] as const)
+}
+
+/** Presentation order only. Group-qualified IDs continue to select the original route. */
+export function compareGatewayModels(left: string, right: string): number {
+  const [leftGroup, leftId] = gatewayModelParts(left)
+  const [rightGroup, rightId] = gatewayModelParts(right)
+  const leftFamily = leftId.toLowerCase().split('-')[0]!
+  const rightFamily = rightId.toLowerCase().split('-')[0]!
+  const familyOrder = rank(gatewayFamilyOrder, leftFamily) - rank(gatewayFamilyOrder, rightFamily)
+  if (familyOrder) return familyOrder
+
+  if (leftFamily === 'gpt') {
+    const a = gatewayGptId.exec(leftId)
+    const b = gatewayGptId.exec(rightId)
+    if (a && b) {
+      const order =
+        Number(b[1]) - Number(a[1]) ||
+        rank(gatewayGptOrder, a[2] ?? '') - rank(gatewayGptOrder, b[2] ?? '')
+      if (order) return order
+    } else if (a || b) return a ? -1 : 1
+  }
+  if (leftFamily === 'claude') {
+    const a = gatewayClaudeId.exec(leftId)
+    const b = gatewayClaudeId.exec(rightId)
+    if (a && b) {
+      const order =
+        rank(gatewayClaudeSeries, a[1]!) - rank(gatewayClaudeSeries, b[1]!) ||
+        Number(b[2]!.replace('-', '.')) - Number(a[2]!.replace('-', '.'))
+      if (order) return order
+    } else if (a || b) return a ? -1 : 1
+  }
+  if (leftFamily === 'gemini') {
+    const order = rank(gatewayGeminiOrder, leftId) - rank(gatewayGeminiOrder, rightId)
+    if (order) return order
+  }
+  const model = modelOrder.compare(leftId, rightId)
+  if (model) return model
+  if (leftFamily === 'deepseek') {
+    const order = rank(gatewayDeepSeekOrder, leftGroup) - rank(gatewayDeepSeekOrder, rightGroup)
+    if (order) return order
+  }
+  if (leftFamily === 'claude') {
+    const order = rank(gatewayClaudeChannels, leftGroup) - rank(gatewayClaudeChannels, rightGroup)
+    if (order) return order
+  }
+  return modelOrder.compare(left, right)
+}
 
 /** EAC models served through the OFM OpenCode relay, keyed by their complete catalog IDs. */
 export const EAC_OPENCODE_NAMES: ReadonlyMap<string, string> = new Map([
@@ -108,6 +184,7 @@ export const EAC_SPECIALIST_LABELS: ReadonlyMap<string, string> = new Map([
 
 /** Stable product names for IDs whose upstream display text changed. */
 export function displayModelName(ref: ModelRef, name?: string): string {
+  ref = executionModelRef(ref)
   const id = ref.model.includes('::') ? ref.model.slice(ref.model.lastIndexOf('::') + 2) : ref.model
   if (ref.provider === 'our-free-model') {
     if (id === 'moonshotai/kimi-k3.1-pro') return 'EAC Kimi K3.1 Pro'
@@ -155,22 +232,31 @@ export function displayModelName(ref: ModelRef, name?: string): string {
     if (id === 'flint-40b-free') return 'Flint 40B Free'
     if (id === 'recursive/flint-v1.0:free') return 'Flint v1.0 Free'
   }
-  if (id === 'deepseek-v4.1-flash') return 'DeepSeek-V4.1-Flash（固定版本）'
-  if (id === 'deepseek-flash')
+  if (['opl-gateway', 'catalog'].includes(ref.provider) && id === 'deepseek-v4.1-flash')
+    return 'DeepSeek V4.1 Flash（固定版本）'
+  if (['opl-gateway', 'catalog'].includes(ref.provider) && id === 'deepseek-flash') {
+    const label = name?.trim()
+    if (
+      label &&
+      ![id, ref.model, 'DeepSeek', 'DeepSeek-V4.1-Flash', 'DeepSeek V4.1 Flash'].includes(label)
+    )
+      return name!
     return ref.model.startsWith('codex::')
-      ? 'DeepSeek-V4.1-Flash · OpenAI 协议'
-      : 'DeepSeek-V4.1-Flash'
+      ? 'DeepSeek V4.1 Flash · OpenAI 协议'
+      : 'DeepSeek V4.1 Flash'
+  }
   if (
     ref.provider === ANTIGRAVITY_GOOGLE_PROVIDER ||
     ref.provider === 'catalog' ||
-    ref.provider === 'opl-gateway-gemini' ||
     (ref.provider === 'opl-gateway' && ref.model.startsWith('gemini::'))
   ) {
-    if (id === 'gemini-4-carbon') return 'Gemini 4 Carbon'
-    if (id === 'gemini-4-hydrogen') return 'Gemini 4 Hydrogen'
-    if (id === 'gemini-4-argon') return 'Gemini 4 Argon'
-    if (id === 'gemini-3.8-flash') return 'Gemini 3.8 Flash'
-    if (id === 'gemini-3.1-pro') return 'Gemini 3.1 Pro'
+    const canonical = gatewayGeminiNames.get(id)
+    if (canonical) return canonical
+  }
+  if (ref.provider === 'opl-gateway' && (id === 'MiniMax-M3.1-Flash' || id === 'MiniMax-M3')) {
+    const label = name?.trim()
+    if (label && label !== id && label !== ref.model) return name!
+    return id === 'MiniMax-M3.1-Flash' ? 'MiniMax M3.1 Flash' : 'MiniMax M3'
   }
   // MiniMax models belong to the official CLI account, not to a Gateway channel.
   // The name stays a bare model name: the Harness is appended once by the model
@@ -183,12 +269,17 @@ export function displayModelName(ref: ModelRef, name?: string): string {
   const route = ref.provider === 'opl-gateway' ? ref.model.split('::')[0] : ''
   const suffix =
     route === 'aws' ? 'AWS' : route === 'kiro' ? 'Kiro' : route === 'claude' ? 'Claude' : ''
+  const gatewayGpt = route === 'codex' || ref.provider === 'catalog' ? gatewayGptId.exec(id) : null
   const label =
     id === 'claude-opus-5-5'
       ? 'Claude Opus 5.5'
       : id === 'claude-fable-5-2'
         ? 'Claude Fable 5.2'
-        : name?.trim() || id
+        : gatewayGpt && gatewayGpt[2] && gatewayGptOrder.includes(gatewayGpt[2].toLowerCase())
+          ? `GPT-${gatewayGpt[1]} ${gatewayGpt[2][0]!.toUpperCase()}${gatewayGpt[2].slice(1).toLowerCase()}`
+          : (route === 'grok' || ref.provider === 'catalog') && id === 'grok-4.7'
+            ? 'Grok 4.7'
+            : name?.trim() || id
   return suffix && !label.endsWith(' · ' + suffix) ? label + ' · ' + suffix : label
 }
 

@@ -37,7 +37,7 @@ export const DEFAULT_GATEWAY_CHANNELS: Readonly<Record<GatewayPiAiGroupId, Gatew
       models: [
         {
           id: 'deepseek-flash',
-          name: 'DeepSeek-V4.1-Flash',
+          name: 'DeepSeek V4.1 Flash',
           contextWindow: 1_000_000,
           input: ['text', 'image'],
           reasoningEfforts: { off: null, low: 'low', high: 'high', max: 'xhigh' },
@@ -135,6 +135,11 @@ export const DEFAULT_GATEWAY_CHANNELS: Readonly<Record<GatewayPiAiGroupId, Gatew
       baseURL: gatewayInferenceBaseURL('openai-completions'),
       apiKeyEnv: 'OPL_GATEWAY_GEMINI_API_KEY',
       models: [
+        {
+          id: 'gemini-4-neon',
+          name: 'Gemini 4 Neon',
+          input: ['text', 'image'],
+        },
         {
           id: 'gemini-4-carbon',
           name: 'Gemini 4 Carbon',

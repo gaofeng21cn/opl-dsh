@@ -212,28 +212,36 @@ it('keeps real credentials outside the CLI, filters load replay, and normalizes 
   expect(f.stats().disposed).toBe(true)
 }, 15_000)
 
-it('stops on the first real upstream HTTP failure and never forwards provider text or CLI retries', async () => {
-  let requests = 0
-  const server = createServer((req, res) => {
-    requests++
-    req.resume()
-    res.writeHead(429, { 'content-type': 'application/json' })
-    res.flushHeaders()
-    res.write('{"error":"source-secret')
-  })
-  const f = await start(server)
-  try {
-    await session(f)
-    const result = await f.request('session/prompt', prompt('http-error'))
-    expect(result.error.code).toBe('HARNESS_PROVIDER_RATE_LIMIT')
-    expect(result.error.data.httpStatus).toBe(429)
-    expect(result.error.data.oplTurnSettled).toBe(true)
-    expect(JSON.stringify(f.messages)).not.toContain('source-secret')
-    expect(requests).toBe(1)
-  } finally {
-    await f.close()
-  }
-}, 15_000)
+it.each([
+  [429, 'HARNESS_PROVIDER_RATE_LIMIT'],
+  [502, 'HARNESS_GATEWAY_GEMINI_UPSTREAM'],
+])(
+  'stops on upstream HTTP %i without forwarding provider text or CLI retries',
+  async (status, code) => {
+    let requests = 0
+    const server = createServer((req, res) => {
+      requests++
+      req.resume()
+      res.writeHead(status, { 'content-type': 'application/json' })
+      res.flushHeaders()
+      res.write('{"error":"source-secret')
+    })
+    const f = await start(server)
+    try {
+      await session(f)
+      const result = await f.request('session/prompt', prompt('http-error'))
+      expect(result.error.code).toBe(code)
+      expect(result.error.data.httpStatus).toBe(status)
+      expect(result.error.data.oplTurnSettled).toBe(true)
+      if (status === 502) expect(result.error.data).toMatchObject({ errorName: 'APIError' })
+      expect(JSON.stringify(f.messages)).not.toContain('source-secret')
+      expect(requests).toBe(1)
+    } finally {
+      await f.close()
+    }
+  },
+  15_000,
+)
 
 it('refuses the CLI terminal-error marker even when it reports end_turn, and leaves ordinary error text alone', async () => {
   const server = createServer((req, res) => {
@@ -303,21 +311,25 @@ it('cancels a stalled upstream request and never treats the resulting error body
   }
 }, 15_000)
 
-it('allows xhigh thought_level only when the selected model is gemini-4-hydrogen', async () => {
-  const server = createServer((_req, res) => res.end())
-  const f = await start(server, 'gemini-4-hydrogen')
-  try {
-    await session(f)
-    expect(
-      (
-        await f.request('session/set_config_option', {
-          sessionId: 'owned-session',
-          configId: 'thought_level',
-          value: 'xhigh',
-        })
-      ).error,
-    ).toBeUndefined()
-  } finally {
-    await f.close()
-  }
-}, 15_000)
+it.each(['gemini-4-hydrogen', 'gemini-4-neon'])(
+  'allows xhigh thought_level on %s',
+  async (selected) => {
+    const server = createServer((_req, res) => res.end())
+    const f = await start(server, selected)
+    try {
+      await session(f)
+      expect(
+        (
+          await f.request('session/set_config_option', {
+            sessionId: 'owned-session',
+            configId: 'thought_level',
+            value: 'xhigh',
+          })
+        ).error,
+      ).toBeUndefined()
+    } finally {
+      await f.close()
+    }
+  },
+  15_000,
+)
