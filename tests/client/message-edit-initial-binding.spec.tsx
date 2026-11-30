@@ -176,6 +176,7 @@ class StubService extends cordis.Service {
 
 type Registration = {
   name: string
+  id?: string
   key?: string
   inject?: (sessionId: string) => unknown
 }
@@ -288,7 +289,9 @@ async function fixture() {
   })
   await sessions.refresh()
   await suite.plugin(execution)
-  const registration = registrations.find((entry) => entry.name === 'conversation.input.activity')!
+  const registration = registrations.find(
+    (entry) => entry.name === 'conversation.input.right' && entry.id === 'opl-message-edit',
+  )!
   expect(registration).toBeDefined()
   let props: MessageEditProps | undefined
   const controlProps = () => (props ??= registration.inject!(sessionId) as MessageEditProps)

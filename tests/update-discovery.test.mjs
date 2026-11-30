@@ -102,7 +102,10 @@ test('displays only the release overview and ignores notes without one', async (
   const calls = remote(t, value)
   const banner = '官方 DeepSeek Harness：`0.2.3-alpha.2` · OPL 增强：`0.2.56`'
   for (const [body, expected] of [
-    [banner + '\r\n\r\n本版改进了\r\n`KimiCU` 更新。\r\n\r\n### 变更', '本版改进了 KimiCU 更新。'],
+    [
+      banner + '\r\n\r\n本版改进了\r\n`执行引擎` 更新。\r\n\r\n### 变更',
+      '本版改进了 执行引擎 更新。',
+    ],
     [banner + '\n\n### 变更\n\n- 条目', undefined],
     [banner + '\n\n本版更新内容见以下提交记录及对应功能文档。', undefined],
     [undefined, undefined],

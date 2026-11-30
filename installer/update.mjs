@@ -579,7 +579,6 @@ function runInstaller(payload, application, root, current, candidate = false) {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',
         NODE_USE_SYSTEM_CA: '1',
-        OPL_KIMI_CU_OFFLINE: process.env.OPL_KIMI_CU_OFFLINE ?? '1',
         OPL_DSH_HOME: current.profileHome,
         OPL_CODEX_HOME: dirname(dirname(current.skillDir)),
         // A custom entry point belongs to its caller; only the Suite's own

@@ -247,7 +247,6 @@ async function fixture(
     if (args[0] === '-e') return { status: 0, stdout: state.officialVersion }
     assert.ok(args.includes('--no-launch'))
     assert.ok(args.includes('--update-if-stopped'))
-    assert.equal(options.env.OPL_KIMI_CU_OFFLINE, '1')
     state.installs.push(args)
     state.installLaunchers.push(options.env.OPL_DESKTOP_LAUNCHER)
     const source = args[3],
