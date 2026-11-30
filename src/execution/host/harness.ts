@@ -892,7 +892,7 @@ export class HarnessService {
   private async load() {
     const persistedCatalog = await this.catalogStore.get()
     this.knownHarnesses = persistedCatalog.harnesses
-    for (const record of await this.sessionStore.load(persistedCatalog.harnesses)) {
+    for (const record of await this.sessionStore.load()) {
       for (const turn of record.turns) {
         if (
           ['queued', 'running', 'waiting_child', 'waiting_approval', 'waiting_input'].includes(
@@ -1737,6 +1737,20 @@ export class HarnessService {
     const currentCatalog = await this.catalogStore.get()
     this.knownHarnesses = currentCatalog.harnesses
     const chosenHarness = currentCatalog.harnesses.find((h) => h.id === record.harnessRef)
+    const adapter = adapterFor(
+      record.harnessRef,
+      record.modelRef,
+      this.modelSources,
+      currentCatalog.harnesses,
+    )
+    if (!adapter) throw Error('此组合没有兼容的 Harness 适配器')
+    if (
+      record.sandbox === 'full-access' &&
+      !harnessAllowsFullAccess(record.harnessRef, currentCatalog.harnesses, adapter)
+    )
+      throw new HarnessConfigurationError(
+        `Harness ${record.harnessRef} 没有经过验证的官方 full-access 路径，已拒绝启动该受限任务；不会自动降级为工作区权限。`,
+      )
     const launchSettings = hash([
       chosenHarness?.command,
       chosenHarness?.prefix,
@@ -1764,13 +1778,6 @@ export class HarnessService {
       await existing.bridgeStop?.()
       this.active.delete(record.id)
     }
-    const adapter = adapterFor(
-      record.harnessRef,
-      record.modelRef,
-      this.modelSources,
-      currentCatalog.harnesses,
-    )
-    if (!adapter) throw Error('此组合没有兼容的 Harness 适配器')
     if (adapter.transport === 'dsh') {
       await connectDsh(this.ctx, record, () => this.save(record))
       this.active.set(record.id, {
