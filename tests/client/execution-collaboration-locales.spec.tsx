@@ -275,7 +275,8 @@ describe('Execution & collaboration settings locales', () => {
     })
 
     const renderedText = container.textContent ?? ''
-    expect(renderedText).toContain('Engines & Team')
+    expect(renderedText).toContain('Engines & Combos')
+    expect(renderedText).toContain('Model × Harness combinations')
     expect(renderedText).toContain('Re-detect')
     expect(renderedText).toContain('More engines')
     expect(renderedText).toContain('Save selection (1)')

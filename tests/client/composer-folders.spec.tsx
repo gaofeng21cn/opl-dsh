@@ -47,12 +47,12 @@ describe('执行组合分区', () => {
     expect(text).toContain('combinations.filter((item) => !official.includes(item))')
   })
 
-  it('列表默认展开且可折叠，添加表单默认折叠', () => {
+  it('列表默认展开且可折叠，自由组合表单也默认展开', () => {
     expect(panels.find((panel) => panel.panel === 'combination-list')).toMatchObject({
       hasOpen: true,
     })
     expect(panels.find((panel) => panel.panel === 'custom-combinations')).toMatchObject({
-      hasOpen: false,
+      hasOpen: true,
     })
   })
 })

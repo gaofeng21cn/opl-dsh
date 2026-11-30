@@ -66,10 +66,10 @@ OPL 从官方 LLM 注册表读取插件公开的 Provider 和模型，以原始 
 - **Computer Use** 由官方桌面随附 `@deepseek-ai/dsh-cua-bundle` 原生插件直接提供，v2 已移除 KimiCU。
 - **推理档位默认值**：DeepSeek 4.1 Flash 的 DeepSeek 与 OpenAI 协议渠道默认推理档位为 `high`；GPT 模型默认 `medium`。MiniMax M3.1 默认 `max`，M3 默认开启思考。默认值仅在未选择档位时使用，同一对话按模型和渠道保存的选择优先，切换模型不沿用其他模型的档位。外部 Harness 在切换组合后自动读取官方能力并显示已确认档位（Antigravity 与 Grok 默认 `high`，不支持档位的组合不显示选项），能力读取不发送模型提示词。
 - **OPL Gateway（单一入口）**：由 `opl-suite` 通过官方 `DeepSeekAdapter` 与 `PiAiAdapter`（`mountGatewayPiAiBridge`）统一托管登录、余额、七组权限、分组模型目录、渠道协议及外部 Codex 配置；聊天框模型菜单与「模型供应商」中仅以单一 `opl-gateway` 身份出现，零 CSS/DOM 隐藏补丁。
-- **执行引擎与协作页**：顶部平铺展示本机检测（DSH、Codex CLI、Claude Code、Grok Build、Antigravity CLI 与 OpenCode 常显，其余内置与自定义引擎收在“更多执行引擎”）及“添加自定义标准 ACP 引擎”；可选默认规则、运行超时、跨引擎协作与外部 Codex 委派收进页面下方的三个折叠面板。
-- **组合与就地切换**：每个模型开箱拥有官方推荐默认引擎（DeepSeek→DSH、GPT→Codex、Claude→Claude Code、Gemini→Antigravity、Grok→Grok Build）；若默认引擎未安装或想自由搭配，直接在聊天框模型菜单打开「执行引擎」即可一键安装、切换 DSH 或就地选用 OpenCode/自定义标准 ACP（按需自动登记 `custom:<harness>:<provider>:<model>` 并保留原模型默认，除非显式点击“设为该模型默认”）。
+- **执行引擎与组合页**：顶部平铺展示「模型与 Harness 组合」（含默认展开的“添加模型 × Harness 组合”自由配对表单、推荐预设与已启用组合列表，每行直接标识当前 Harness 与默认状态）与「本机执行引擎」（DSH、Codex CLI、Claude Code、Grok Build、Antigravity CLI 与 OpenCode 常显，其余内置与自定义引擎收在“更多执行引擎”）及“添加自定义标准 ACP 引擎”；运行超时、跨引擎协作与外部 Codex 委派收进页面下方的折叠面板。
+- **组合与就地切换**：对话输入栏通过官方 `conversation.input.model.label` 在触发按钮、根菜单与模型列表每行直接展示当前或默认 Harness 徽章（如 `Gemini 4 Carbon [Antigravity]`）；每个模型开箱拥有官方推荐默认引擎（DeepSeek→DSH、GPT→Codex、Claude→Claude Code、Gemini→Antigravity、Grok→Grok Build）；若默认引擎未安装或想自由搭配，直接在聊天框模型菜单打开「执行引擎」即可一键安装、切换 DSH 或就地选用 OpenCode/自定义标准 ACP，行内一键设为默认或跳转至设置页。
 
-对话输入栏复用官方模型目录、模型选择投影、菜单组件与 Slot；OPL 的组合选择菜单显示“模型 · Harness”，来源仅作为展开菜单的分组标题。没有凭据的官方 DeepSeek 模型不作为可选项。DSH 原生组合调用官方 Session 的模型选择接口；外部 Harness 组合绑定到当前官方 Session，由 Host 在 `llm/stream` 阶段转发同一轮请求并把文本流回官方 Session。自动生成组合的权限只作为新委派任务的缺省值，切换模型保留当前会话选择的权限；显式只读组合通过官方只读预设同时设置 sandbox 与审批策略，不会静默扩大当前权限。
+对话输入栏复用官方模型目录、模型选择投影、菜单组件与 Slot（通过 `conversation.input.model.label` / `options` / `pane` 与官方模型菜单组合）；旧版兜底菜单显示“模型 · Harness”，来源仅作为展开菜单的分组标题。没有凭据的官方 DeepSeek 模型不作为可选项。DSH 原生组合调用官方 Session 的模型选择接口；外部 Harness 组合绑定到当前官方 Session，由 Host 在 `llm/stream` 阶段转发同一轮请求并把文本流回官方 Session。自动生成组合的权限只作为新委派任务的缺省值，切换模型保留当前会话选择的权限；显式只读组合通过官方只读预设同时设置 sandbox 与审批策略，不会静默扩大当前权限。
 
 厂商官配自动组合来自预先维护的 `OFFICIAL_HARNESSES` 表并在模型就绪后启用；OpenCode、Kilo、Pi 等通用执行器官配列表为空，可在“添加执行组合”中手动选择或从 OFM 推荐添加（跨厂商或通用配对标为“自定义”），经 OFM 本地转发的手动外部组合要求 OFM 本地转发已启用。用户手动停用后，自动投影不会重新打开该组合。
 
@@ -89,11 +89,11 @@ MiniMax 官方账号与 mcode ACP 专用集成的开关归唯一偏好 `opl-exec
 
 ## 模型与组合的界面规则
 
-模型配置继续写入 DSH 原生设置，OPL 专属设置导航收敛为两页（「OPL Gateway」与「执行引擎与协作」）：
+模型配置继续写入 DSH 原生设置，OPL 专属设置导航收敛为两页（「OPL Gateway」与「执行引擎与组合」）：
 
 - 「OPL Gateway」一站式管理登录、余额、七组启用状态、模型勾选与外部 Codex 接入，不因新增供应商或分组复制独立设置页。
-- 系统通知复用官方通用设置条目，token 用量与上下文占用复用官方统计；独立引擎代理、默认规则预设、运行限制及跨引擎协作（`CoordinationSection`）统一收在「执行引擎与协作」内，不占第三项独立导航。
-- 导航顺序集中定义在 `src/shared/client/settings-navigation.ts`，通过官方 `settings.section` Slot 顺序与 `label()` 渲染，零官方或 OFM 包文件补丁。新增能力与 UI 放置依据见[功能接入与 UI 成本判断](development.md#功能接入与-ui-成本判断)。
+- 系统通知复用官方通用设置条目，token 用量与上下文占用复用官方统计；模型 × Harness 组合配置、独立引擎代理、运行限制及跨引擎协作（`CoordinationSection`）统一收在「执行引擎与组合」内，不占第三项独立导航。
+- 导航顺序与过滤集中定义在 `src/shared/client/settings-navigation.ts`，通过官方 `settings.section` Slot 顺序、`label()` 渲染及轻量包装隐藏冗余的 `plugins` 跳回主页占位项（不影响主界面侧边栏插件面板），零官方或 OFM 包文件补丁。新增能力与 UI 放置依据见[功能接入与 UI 成本判断](development.md#功能接入与-ui-成本判断)。
 
 ## 原生协作与跨 Harness 交付
 

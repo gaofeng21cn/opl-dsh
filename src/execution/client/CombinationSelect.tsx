@@ -153,6 +153,7 @@ export function CombinationSelect({
   pendingCombination,
   variant = 'legacy',
   officialControls,
+  openSettings,
 }: {
   pendingCombination?: PendingCombination
   available: boolean
@@ -166,6 +167,8 @@ export function CombinationSelect({
   variant?: CombinationSelectVariant
   /** Controls used by the official menu owner when this is a detail pane. */
   officialControls?: OfficialModelMenuControls
+  /** Optional jump to the Execution & Combinations settings section. */
+  openSettings?: () => void
 }) {
   const inOfficialPane = variant === 'pane'
   const [catalog, setCatalog] = useState<ExecutionCatalog>()
@@ -706,15 +709,18 @@ export function CombinationSelect({
     setBusy(true)
     setError('')
     try {
-      await call('select-model-harness', {
-        sessionId,
-        modelRef: {
-          provider: selection.current.provider,
-          model: selection.current.model,
-        },
-        harnessRef: engine.harnessRef,
-        setAsDefault: true,
-      })
+      const currentRef = {
+        provider: selection.current.provider,
+        model: selection.current.model,
+      }
+      const write = () =>
+        call('select-model-harness', {
+          sessionId,
+          modelRef: currentRef,
+          harnessRef: engine.harnessRef,
+          setAsDefault: true,
+        })
+      await (pendingCombination ? pendingCombination.select(sessionId, write) : write())
       await reload(sessionId)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '设为默认引擎失败')
@@ -965,14 +971,30 @@ export function CombinationSelect({
               const availableEngines = engineChoices.filter((item) => item.available)
               const unavailableEngines = engineChoices.filter((item) => !item.available)
               const selectedEngine = availableEngines.find((item) => item.isSelected)
+              const recommendedEngine = engineChoices.find((item) => item.isRecommended)
               const missingRecommended = unavailableEngines.find((item) => item.isRecommended)
               const dshAvailable = availableEngines.some((item) => item.harnessRef === 'dsh')
               const canSetDefault =
                 selectedEngine !== undefined &&
                 !selectedEngine.isDefault &&
                 engineChoices.length >= 2
+              const currentModelDisplayName = selection.current
+                ? (catalog?.models.find((item) => sameModel(item.ref, selection.current))?.name ??
+                  currentModel?.name ??
+                  displayModelName(selection.current))
+                : undefined
               return (
                 <>
+                  {currentModelDisplayName && (
+                    <div className={css.paneHeader} data-opl-engine-pane-header="">
+                      <div className={css.paneModelTitle}>{currentModelDisplayName}</div>
+                      <div className={css.paneModelSubtitle}>
+                        {recommendedEngine
+                          ? `官方默认：${recommendedEngine.harnessName}，可为当前会话切换或设为默认`
+                          : '为当前模型自由选择或切换执行引擎'}
+                      </div>
+                    </div>
+                  )}
                   {missingRecommended && dshAvailable && (
                     <div
                       className={css.hint}
@@ -986,32 +1008,44 @@ export function CombinationSelect({
                     {availableEngines.length > 0 && (
                       <MenuGroup label="可用执行引擎">
                         {availableEngines.map((engine) => (
-                          <button
-                            key={engine.harnessRef}
-                            ref={itemRef()}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={engine.isSelected}
-                            className={`${css.option} ${engine.isSelected ? css.selected : ''}`}
-                            disabled={busy}
-                            onClick={() => void selectEngine(engine)}
-                          >
-                            <span className={css.optionCopy}>
-                              <span className={css.optionRow}>
-                                <span className={css.modelName}>{engine.harnessName}</span>
-                                {engine.isDefault && <span className={css.badge}>默认</span>}
-                                {!engine.isDefault && engine.isRecommended && (
-                                  <span className={css.badge}>推荐</span>
-                                )}
-                                {engine.harnessRef === 'dsh' && (
-                                  <span className={css.badge}>内置</span>
-                                )}
+                          <div key={engine.harnessRef} className={css.engineRow}>
+                            <button
+                              ref={itemRef()}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={engine.isSelected}
+                              className={`${css.option} ${css.engineOption} ${engine.isSelected ? css.selected : ''}`}
+                              disabled={busy}
+                              onClick={() => void selectEngine(engine)}
+                            >
+                              <span className={css.optionCopy}>
+                                <span className={css.optionRow}>
+                                  <span className={css.modelName}>{engine.harnessName}</span>
+                                  {engine.isDefault && <span className={css.badge}>默认</span>}
+                                  {!engine.isDefault && engine.isRecommended && (
+                                    <span className={css.badge}>推荐</span>
+                                  )}
+                                  {engine.harnessRef === 'dsh' && (
+                                    <span className={css.badge}>内置</span>
+                                  )}
+                                </span>
                               </span>
-                            </span>
-                            <span className={css.check}>
-                              {engine.isSelected ? <IconCheckOutlineRegular /> : null}
-                            </span>
-                          </button>
+                              <span className={css.check}>
+                                {engine.isSelected ? <IconCheckOutlineRegular /> : null}
+                              </span>
+                            </button>
+                            {!engine.isDefault && availableEngines.length >= 2 && (
+                              <button
+                                type="button"
+                                className={css.rowDefaultAction}
+                                data-opl-make-default-harness={engine.harnessRef}
+                                disabled={busy}
+                                onClick={() => void setDefaultEngine(engine)}
+                              >
+                                设为默认
+                              </button>
+                            )}
+                          </div>
                         ))}
                       </MenuGroup>
                     )}
@@ -1055,17 +1089,33 @@ export function CombinationSelect({
                           : '当前模型没有可用的执行引擎'}
                       </div>
                     )}
-                    {canSetDefault && (
+                    {(canSetDefault || openSettings) && (
                       <div className={css.paneFooter}>
-                        <button
-                          type="button"
-                          className={css.defaultAction}
-                          data-opl-set-default-harness={selectedEngine.harnessRef}
-                          disabled={busy}
-                          onClick={() => void setDefaultEngine(selectedEngine)}
-                        >
-                          设为该模型默认
-                        </button>
+                        {canSetDefault && (
+                          <button
+                            type="button"
+                            className={css.defaultAction}
+                            data-opl-set-default-harness={selectedEngine.harnessRef}
+                            disabled={busy}
+                            onClick={() => void setDefaultEngine(selectedEngine)}
+                          >
+                            设为该模型默认
+                          </button>
+                        )}
+                        {openSettings && (
+                          <button
+                            type="button"
+                            className={css.manageAction}
+                            data-opl-open-execution-settings=""
+                            disabled={busy}
+                            onClick={() => {
+                              officialControls?.dismiss()
+                              openSettings()
+                            }}
+                          >
+                            管理全部模型与引擎组合…
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1354,6 +1404,7 @@ export function OfficialCombinationPane({
   reportFailure,
   selectionSource,
   loadingLabel,
+  openSettings,
 }: {
   pendingCombination?: PendingCombination
   call: Call
@@ -1363,6 +1414,7 @@ export function OfficialCombinationPane({
   reportFailure: (message: string) => void
   selectionSource?: SelectionSource | undefined
   loadingLabel: string
+  openSettings?: () => void
 }) {
   return (
     <CombinationSelect
@@ -1375,6 +1427,7 @@ export function OfficialCombinationPane({
       loadingLabel={loadingLabel}
       variant="pane"
       officialControls={{ locked, dismiss, reportFailure }}
+      {...(openSettings ? { openSettings } : {})}
     />
   )
 }

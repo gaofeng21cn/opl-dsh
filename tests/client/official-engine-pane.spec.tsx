@@ -155,7 +155,11 @@ async function mountOption(call: ExecutionCall, initial: ModelSelectionProjectio
   return { container, text: () => container.textContent ?? '', openPane }
 }
 
-async function mountPane(call: ExecutionCall, initial: ModelSelectionProjection) {
+async function mountPane(
+  call: ExecutionCall,
+  initial: ModelSelectionProjection,
+  openSettings?: () => void,
+) {
   const container = dom.container() as unknown as ShimNode
   const root = createRoot(container as unknown as Element)
   mounted.push(() => act(async () => root.unmount()))
@@ -170,6 +174,7 @@ async function mountPane(call: ExecutionCall, initial: ModelSelectionProjection)
         reportFailure: vi.fn(),
         loadingLabel: '加载中…',
         selectionSource: () => faceFor(initial),
+        ...(openSettings ? { openSettings } : {}),
       }),
     )
   })
@@ -345,5 +350,84 @@ describe('official model menu option and in-place engine pane', () => {
       method: 'select-model-harness',
       args: { sessionId: 's-1', modelRef: DEEPSEEK, harnessRef: 'opencode', setAsDefault: true },
     })
+  })
+
+  it('shows model header, inline set-default action, and settings shortcut inside pane', async () => {
+    const calls: Array<{ method: string; args?: unknown }> = []
+    let cat = baseCatalog(DEEPSEEK)
+    let boundCombination = 'auto:opl-gateway:deepseek-flash'
+    const openSettings = vi.fn()
+    const call = (async (method: string, args?: unknown) => {
+      calls.push({ method, args })
+      if (method === 'catalog') return cat
+      if (method === 'combinations')
+        return cat.combinations.map((c) => ({ id: c.id, available: true }))
+      if (method === 'model-selection')
+        return { current: DEEPSEEK, groups: [], combination: boundCombination }
+      if (method === 'harness-installations')
+        return [
+          {
+            id: 'dsh',
+            name: 'DSH',
+            installed: true,
+            runnable: true,
+            instructions: '',
+            website: '',
+          },
+          {
+            id: 'opencode',
+            name: 'OpenCode',
+            installed: true,
+            runnable: true,
+            instructions: '',
+            website: '',
+          },
+        ]
+      if (method === 'select-model-harness') {
+        const input = args as { harnessRef: string; setAsDefault?: boolean }
+        const comboId = `custom:${input.harnessRef}:opl-gateway:deepseek-flash`
+        cat = {
+          ...cat,
+          combinations: [
+            ...cat.combinations.map((c) => ({ ...c, isDefault: false })),
+            {
+              id: comboId,
+              name: 'DeepSeek Flash + OpenCode',
+              modelRef: DEEPSEEK,
+              harnessRef: input.harnessRef,
+              permissionPolicy: 'full-access',
+              isDefault: !!input.setAsDefault,
+              enabled: true,
+              generated: false,
+            },
+          ],
+        }
+        boundCombination = comboId
+        return { kind: 'external', sessionId: 's-1', combination: comboId }
+      }
+      throw Error('unexpected rpc ' + method)
+    }) as unknown as ExecutionCall
+
+    const view = await mountPane(call, { lastUsed: null, next: DEEPSEEK }, openSettings)
+    const header = view.findByAttr('data-opl-engine-pane-header', '')!
+    expect(header.textContent).toContain('DeepSeek Flash')
+    expect(header.textContent).toContain('官方默认：DSH')
+
+    const inlineDefaultBtn = view.findByAttr('data-opl-make-default-harness', 'opencode')!
+    expect(inlineDefaultBtn.textContent).toContain('设为默认')
+    await act(async () => {
+      inlineDefaultBtn.click?.()
+    })
+    expect(calls).toContainEqual({
+      method: 'select-model-harness',
+      args: { sessionId: 's-1', modelRef: DEEPSEEK, harnessRef: 'opencode', setAsDefault: true },
+    })
+
+    const manageBtn = view.findByAttr('data-opl-open-execution-settings', '')!
+    await act(async () => {
+      manageBtn.click?.()
+    })
+    expect(view.dismiss).toHaveBeenCalled()
+    expect(openSettings).toHaveBeenCalledOnce()
   })
 })

@@ -71,9 +71,12 @@ import {
 } from './ProjectlessOfficialComposer.tsx'
 import { HARNESS_TRANSCRIPT_TOOL } from '../contracts/tool-display.ts'
 import { remoteCall } from '../../shared/client/remote-call.ts'
+import { createExecutionLabelStore } from './execution-label-store.ts'
+import { OfficialModelLabel } from './ModelHarnessLabel.tsx'
 
 export interface ClientConfig {
   renderCollaboration?: () => ReactNode
+  openExecutionSettings?: () => void
 }
 
 export const inject = [
@@ -172,10 +175,32 @@ export function apply(ctx: Context, config: ClientConfig = {}): void {
   const pendingCombination = new PendingCombination()
   const executionRemote = remoteCall(ctx.remote.oplExecution)
   const changes = new EventTarget()
+  const labelStore = createExecutionLabelStore({
+    call: executionRemote,
+    selectionSource: (id) => modelSelectionFace(ctx, id),
+    changes,
+  })
+  ctx.effect(() => () => labelStore.dispose())
   const call: typeof executionRemote = async (method, ...args) => {
     const result = await executionRemote(method, ...args)
-    if (method === 'select-combination' && args[0] && 'sessionId' in args[0])
-      changes.dispatchEvent(new Event(String(args[0].sessionId)))
+    if (
+      (method === 'select-combination' || method === 'select-model-harness') &&
+      args[0] &&
+      'sessionId' in args[0]
+    ) {
+      const targetSessionId = String(args[0].sessionId)
+      changes.dispatchEvent(new Event(targetSessionId))
+      labelStore.invalidate(targetSessionId, {
+        catalogChanged: method === 'select-model-harness',
+      })
+    } else if (
+      method === 'save-catalog' ||
+      method === 'remove-combination' ||
+      method === 'harness-update' ||
+      method === 'engine-updates-install'
+    ) {
+      labelStore.invalidate(undefined, { catalogChanged: true })
+    }
     return result
   }
   ctx.inject(['modelDirectories'], (scope) => {
@@ -372,6 +397,30 @@ export function apply(ctx: Context, config: ClientConfig = {}): void {
   })
   // These keys are dynamically bridged so the same source remains loadable by
   // the previous DSH package, which has no corresponding declarations.
+  dynamicSlots.inject('conversation.input.model.label', () =>
+    dynamicSlots.register(
+      {
+        name: 'conversation.input.model.label',
+        inject: (sessionId: string) => ({
+          sessionId,
+          store: labelStore,
+          resolveText: (text: unknown) =>
+            typeof (ctx.locale as { resolveText?: (value: unknown) => string }).resolveText ===
+            'function'
+              ? (ctx.locale as { resolveText: (value: unknown) => string }).resolveText(text)
+              : typeof text === 'string'
+                ? text
+                : '',
+          notInstalledLabel: (ctx.locale.getSnapshot?.()?.active ?? 'zh')
+            .toLowerCase()
+            .startsWith('zh')
+            ? '未安装'
+            : 'Not installed',
+        }),
+      },
+      OfficialModelLabel,
+    ),
+  )
   dynamicSlots.inject('conversation.input.model.options', () =>
     dynamicSlots.register(
       {
@@ -399,6 +448,7 @@ export function apply(ctx: Context, config: ClientConfig = {}): void {
           sessionId,
           loadingLabel: composerText('loadingModels'),
           selectionSource: (id: string) => modelSelectionFace(ctx, id),
+          ...(config.openExecutionSettings ? { openSettings: config.openExecutionSettings } : {}),
         }),
       },
       OfficialCombinationPane,

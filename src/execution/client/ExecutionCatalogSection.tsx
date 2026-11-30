@@ -71,6 +71,7 @@ export function ExecutionCatalogSection({
   useEffect(() => {
     if (recommendationCount > 0) setRecommendationsOpen(true)
   }, [recommendationCount])
+  const selectedModel = catalog?.models.find((item) => modelRefKey(item.ref) === draft.model)
   const supportedHarnesses =
     catalog?.supportedPairings?.find((item) => modelRefKey(item.modelRef) === draft.model)
       ?.harnessRefs ?? []
@@ -141,7 +142,7 @@ export function ExecutionCatalogSection({
           </details>
         )}
       {catalog && (
-        <details className={css.details} data-opl-panel="custom-combinations">
+        <details className={css.details} data-opl-panel="custom-combinations" open>
           <summary>{t('customAddSummary')}</summary>
           <form
             className={css.detailsBody}
@@ -203,7 +204,9 @@ export function ExecutionCatalogSection({
                   .filter((h) => remainingHarnesses.includes(h.id))
                   .map((h) => (
                     <option key={h.id} value={h.id}>
-                      {h.name}
+                      {selectedModel && isOfficialPairing(h.id, selectedModel.ref)
+                        ? t('officialRecommendedOption', { name: h.name })
+                        : h.name}
                     </option>
                   ))}
               </select>
@@ -341,8 +344,11 @@ function CombinationRow({
       ? item.modelRef.model.slice(routeSeparator + 2)
       : item.modelRef.model
   const harnessName = harness?.name ?? item.harnessRef
-  const hasHarnessLabel =
-    item.name.includes(` + ${harnessName}`) || item.name.endsWith(` · ${harnessName}`)
+  const displayTitle = item.name.endsWith(` + ${harnessName}`)
+    ? item.name.slice(0, -(harnessName.length + 3))
+    : item.name.endsWith(` · ${harnessName}`)
+      ? item.name.slice(0, -(harnessName.length + 3))
+      : item.name
   const description = `${source} · ${modelName} · ${harnessName}`
   return (
     <details
@@ -355,9 +361,16 @@ function CombinationRow({
       }}
     >
       <summary className={listCss.summary}>
-        <span className={listCss.name} title={`${item.name} · ${description}`}>
-          {item.name}
-          {hasHarnessLabel ? null : ` · ${harnessName}`}
+        <span className={listCss.nameGroup} title={`${item.name} · ${description}`}>
+          <span className={listCss.name}>{displayTitle}</span>
+          <span className={listCss.harnessBadge} data-opl-combination-harness={item.harnessRef}>
+            {harnessName}
+          </span>
+          {hasAlternatives && item.isDefault && (
+            <span className={listCss.defaultBadge} data-opl-combination-default="true">
+              {t('defaultBadge')}
+            </span>
+          )}
         </span>
         <span className={listCss.metadata}>
           <ModelAvailabilityStatus {...availabilityState} t={t} />
