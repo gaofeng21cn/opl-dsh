@@ -145,10 +145,6 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run generate:rpc
       - run: git diff --exit-code
-      - run: npm run check:rpc
-      - run: npm run typecheck
-      - run: npm run check:boundaries
-      - run: npm run format:check
       - name: Load feed reader from this workflow revision
         uses: actions/checkout@v7
         with:
@@ -174,8 +170,23 @@ jobs:
           await import('node:fs/promises').then(({ appendFile }) => appendFile(process.env.GITHUB_ENV, `OPL_OFFICIAL_VERSION=${version}\n`))
           console.log(`Using frozen official desktop feed version ${version} on macOS arm64 and Windows x64`)
           NODE
-      - run: npm run package
-      - run: npm test
+      - name: Build and package the frozen candidate
+        run: |
+          npm run --ignore-scripts build
+          node package.mjs
+      - name: Run source checks and built artifact tests in parallel
+        shell: bash
+        run: |
+          npm run check:rpc & rpc=$!
+          npm run --ignore-scripts typecheck & types=$!
+          npm run check:boundaries & boundaries=$!
+          npm run format:check & format=$!
+          npm run --ignore-scripts test & tests=$!
+          status=0
+          for pid in "$rpc" "$types" "$boundaries" "$format" "$tests"; do
+            wait "$pid" || status=1
+          done
+          exit "$status"
       - name: Pair both live official feeds with the built candidate
         run: npm run release:manifest
       - name: Check the packaged manifest against the frozen feeds
@@ -222,7 +233,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci --ignore-scripts
+      - name: Install locked dependencies for Windows regressions
+        if: runner.os == 'Windows'
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify Windows launcher and ACL regressions
         if: runner.os == 'Windows'
         shell: bash
@@ -261,10 +274,23 @@ jobs:
         with:
           ref: ${{ github.sha }}
           path: dist/qualification-runner
+      - name: Install locked YAML parser for macOS qualification
+        if: runner.os == 'macOS'
+        working-directory: dist/qualification-runner
+        run: |
+          node scripts/qualification-dependency-lock.mjs
+          npm ci --prefix dist/qualification-deps --ignore-scripts --no-audit --no-fund
+          mv dist/qualification-deps/node_modules node_modules
+      - name: Restore official desktop archive
+        uses: actions/cache@v6
+        with:
+          path: dist/official-cache
+          key: opl-dsh-official-v1-${{ runner.os }}-${{ needs.prepare.outputs.official_version }}-${{ needs.prepare.outputs.official_feeds_sha256 }}
       - name: Qualify unmodified official Desktop against the shipped bytes
         id: qualification
         env:
           OPL_QUALIFICATION_RELEASE_MANIFEST: dist/release-manifest.json
+          OPL_QUALIFICATION_OFFICIAL_CACHE: dist/official-cache
         run: node dist/qualification-runner/scripts/qualify-official-runtime.mjs --download --payload "dist/OPL DSH 一键安装" --evidence dist/official-qualification.json
       - uses: actions/upload-artifact@v7
         if: ${{ always() && (steps.qualification.outcome == 'success' || steps.qualification.outcome == 'failure') }}

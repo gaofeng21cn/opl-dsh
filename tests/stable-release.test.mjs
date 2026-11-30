@@ -251,7 +251,13 @@ test('compatibility retains qualification failures without secondary missing-art
     new URL('../.github/workflows/official-compatibility.yml', import.meta.url),
     'utf8',
   )
-  const steps = YAML.parse(source).jobs['official-desktop'].steps
+  const workflow = YAML.parse(source)
+  assert.deepEqual(Object.keys(workflow.on).sort(), [
+    'pull_request',
+    'release',
+    'workflow_dispatch',
+  ])
+  const steps = workflow.jobs['official-desktop'].steps
   assert.equal(steps.find((step) => step.id === 'qualification')?.['continue-on-error'], undefined)
   const upload = steps.find((step) => step.with?.name === 'official-qualification-${{ matrix.os }}')
   assert.equal(
