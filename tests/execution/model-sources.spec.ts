@@ -139,7 +139,7 @@ describe('external model-source ownership', () => {
   })
   it('offers the pinned native Gateway Gemini models on Pi and retains Antigravity as default', async () => {
     const sources = new ExternalModelSources(ctx)
-    for (const model of ['gemini-4-carbon', 'gemini-4-hydrogen']) {
+    for (const model of ['gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']) {
       const ref = { provider: 'opl-gateway', model: `gemini::${model}` }
       expect(adapterFor('pi', ref, sources)?.id).toBe('pi')
       expect(defaultHarness(ref)).toBe('antigravity')

@@ -78,6 +78,7 @@ function upstreamCode(failure: GeminiProxyFailure): string {
   if (status === 404) return 'HARNESS_PROVIDER_MODEL'
   if (status === 408 || status === 504) return 'HARNESS_PROVIDER_TIMEOUT'
   if (status === 429) return 'HARNESS_PROVIDER_RATE_LIMIT'
+  if (failure.kind === 'http' && status === 502) return 'HARNESS_GATEWAY_GEMINI_UPSTREAM'
   return 'HARNESS_PROVIDER'
 }
 

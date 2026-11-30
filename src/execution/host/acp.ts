@@ -37,6 +37,8 @@ const failureMessage = (code: unknown, data?: unknown) => {
       return '官方 Harness 报告本轮执行失败，原任务未自动重发。'
     case 'HARNESS_PROVIDER_CLIENT_REQUIRED':
       return '所选免费渠道要求通过其指定的官方客户端访问，当前转发请求被拒绝。原任务未自动重发。'
+    case 'HARNESS_GATEWAY_GEMINI_UPSTREAM':
+      return 'Gemini 原生上游接口返回 HTTP 502（通常为网关或上游模型容量异常，非本地引擎故障），已停止本轮请求；请稍后重试或切换其他模型。'
     case 'HARNESS_PROVIDER':
       return '官方渠道报告本轮请求失败，已停止本轮请求；原任务未自动重发。'
     case 'HARNESS_PROVIDER_AUTH':

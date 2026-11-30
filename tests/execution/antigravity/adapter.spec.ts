@@ -48,9 +48,11 @@ function options(model: string, thinking: string, offeredThinking = ['low', 'med
       id: 'model',
       type: 'select',
       currentValue: model,
-      options: ['gemini-3.1-pro', 'gemini-4-carbon', 'gemini-4-hydrogen'].map((value) => ({
-        value,
-      })),
+      options: ['gemini-3.1-pro', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon'].map(
+        (value) => ({
+          value,
+        }),
+      ),
     },
     {
       id: 'thought_level',
@@ -109,6 +111,7 @@ describe('Antigravity model and thinking pinning', () => {
     for (const model of [
       'gemini-4-carbon',
       'gemini-4-hydrogen',
+      'gemini-4-neon',
       'gemini-4-argon',
       'gemini-3.8-flash',
     ]) {
@@ -453,4 +456,82 @@ describe('Antigravity Google account', () => {
     await antigravityGoogleAdapter.configureSession!({ request }, model, snapshot(configOptions))
     expect(request).toHaveBeenCalledTimes(1)
   })
+
+  it.each([
+    ['xhigh', 'xhigh'],
+    [undefined, 'high'],
+  ])(
+    'pins a base id and chooses %s using the new model advertisement',
+    async (effort, expected) => {
+      const session = { ...account, modelRef: { ...account.modelRef, model: 'gemini-4-neon' } }
+      if (effort === undefined) delete session.reasoningEffort
+      else session.reasoningEffort = effort
+      const request = vi
+        .fn()
+        .mockResolvedValueOnce({
+          configOptions: options('gemini-4-neon', 'low', ['low', 'high', 'xhigh']),
+        })
+        .mockResolvedValueOnce({
+          configOptions: options('gemini-4-neon', expected, ['low', 'high', 'xhigh']),
+        })
+      const result = await antigravityGoogleAdapter.configureSession!(
+        { request },
+        session,
+        snapshot(),
+      )
+      expect(result?.modelId).toBe('gemini-4-neon')
+      expect(request.mock.calls.map((call) => call[1].value)).toEqual(['gemini-4-neon', expected])
+      expect(() =>
+        antigravityGoogleAdapter.verifySession!(session, snapshot(result?.configOptions)),
+      ).not.toThrow()
+    },
+  )
+
+  it('rejects an explicit effort absent from the selected base model advertisement', async () => {
+    const session = {
+      ...account,
+      modelRef: { ...account.modelRef, model: 'gemini-4-carbon' },
+      reasoningEffort: 'xhigh',
+    }
+    const request = vi.fn().mockResolvedValue({ configOptions: options('gemini-4-carbon', 'low') })
+    await expect(
+      antigravityGoogleAdapter.configureSession!({ request }, session, snapshot()),
+    ).rejects.toThrow(/未广告要求的 thought_level=xhigh/)
+    expect(request).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    [undefined, 'medium'],
+    ['low', 'low'],
+  ])(
+    'configures a legacy variant-only CLI with effort %s through one model selection',
+    async (effort, selected) => {
+      const session = { ...account, modelRef: { ...account.modelRef, model: 'gemini-4-neon' } }
+      if (effort === undefined) delete session.reasoningEffort
+      else session.reasoningEffort = effort
+      const model = 'gemini-4-neon-' + selected
+      const configOptions = [
+        {
+          id: 'model',
+          type: 'select',
+          currentValue: model,
+          options: ['gemini-4-neon-low', 'gemini-4-neon-medium'].map((value) => ({ value })),
+        },
+      ]
+      const request = vi.fn().mockResolvedValue({ configOptions })
+      await antigravityGoogleAdapter.configureSession!(
+        { request },
+        session,
+        snapshot(configOptions),
+      )
+      expect(request).toHaveBeenCalledExactlyOnceWith('session/set_config_option', {
+        sessionId: 'vendor-session',
+        configId: 'model',
+        value: model,
+      })
+      expect(() =>
+        antigravityGoogleAdapter.verifySession!(session, snapshot(configOptions)),
+      ).not.toThrow()
+    },
+  )
 })

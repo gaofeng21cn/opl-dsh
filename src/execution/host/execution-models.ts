@@ -3,6 +3,7 @@ import {
   EAC_SPECIALIST_LABELS,
   isSupersededModelDefault,
 } from '../../shared/models.ts'
+import { GOOGLE_ACCOUNT_TIER_SUFFIX } from '../../shared/google-account-models.ts'
 import { invokeHostRemote } from '../../compat/host/remote-invocation.ts'
 /** Owns live model/combination projection; persisted catalog stores references only. */
 import type { Context } from '@deepseek-ai/cordis'
@@ -302,22 +303,29 @@ export class ExecutionModelResolver {
           )
         : []
     const hasLiveMembership = membershipModels.length > 0
-    if (
+    const checkOfmMembership =
       currentOfmModels &&
       rawSettings !== null &&
       typeof rawSettings === 'object' &&
       (rawSettings as { enabled?: unknown }).enabled === true &&
       hasLiveMembership
-    ) {
-      const staleOfmAutomatic = (item: CombinationDefinition) =>
-        unmodifiedAutomatic(item) &&
-        OFM_PROVIDERS.includes(item.modelRef.provider) &&
-        (!currentOfmModels.has(item.modelRef.model) ||
-          !membershipModels.includes(item.modelRef.model))
-      if (catalog.combinations.some(staleOfmAutomatic)) {
-        catalog = await this.store.cleanLegacyCombinations(staleOfmAutomatic)
-      }
+    const liveGoogleModels = new Set(
+      providerModels
+        .flat()
+        .flatMap(({ ref }) => (ref.provider === ANTIGRAVITY_GOOGLE_PROVIDER ? [ref.model] : [])),
+    )
+    const staleLiveAutomatic = (item: CombinationDefinition) => {
+      if (!unmodifiedAutomatic(item)) return false
+      const { provider, model } = item.modelRef
+      if (checkOfmMembership && OFM_PROVIDERS.includes(provider))
+        return !currentOfmModels.has(model) || !membershipModels.includes(model)
+      if (provider !== ANTIGRAVITY_GOOGLE_PROVIDER || !item.enabled || item.defaultDisabled)
+        return false
+      const base = GOOGLE_ACCOUNT_TIER_SUFFIX.exec(model)?.[1]
+      return base !== undefined && liveGoogleModels.has(base) && !liveGoogleModels.has(model)
     }
+    if (catalog.combinations.some(staleLiveAutomatic))
+      catalog = await this.store.cleanLegacyCombinations(staleLiveAutomatic)
     catalog.combinations = catalog.combinations.filter(
       (item) => !isHiddenOfmSelection(item.modelRef),
     )
@@ -466,6 +474,20 @@ export class ExecutionModelResolver {
           miniMaxEnabled && combination.modelRef.provider === MINIMAX_CODE_PROVIDER
             ? await probeExternal(combination.modelRef)
             : undefined
+        const { provider, model } = combination.modelRef
+        const historicalGoogleModel =
+          provider === ANTIGRAVITY_GOOGLE_PROVIDER && GOOGLE_ACCOUNT_TIER_SUFFIX.test(model)
+            ? await this.ctx.llm?.resolveModelInfo(provider, model).catch(() => undefined)
+            : undefined
+        if (historicalGoogleModel) {
+          catalog.models.push({
+            ref: combination.modelRef,
+            name: historicalGoogleModel.name,
+            source: displayModelSource(combination.modelRef),
+            available: true,
+          })
+          continue
+        }
         catalog.models.push({
           ref: combination.modelRef,
           name: displayModelName(combination.modelRef),

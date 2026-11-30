@@ -1,4 +1,4 @@
-import { googleTier } from './google-account-choices.ts'
+import { groupGoogleAccountCatalog } from '../../shared/google-account-models.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { AntigravityAccountStatus } from '../contracts/antigravity-account.ts'
 import rows from './CombinationRows.module.css'
@@ -80,27 +80,25 @@ export function AntigravityAccountCard({ t, read, login, cancel }: AccountProps)
 }
 
 function AccountModels({ state, title }: { state: AntigravityAccountStatus; title: string }) {
-  const groups = new Map<string, { name: string; levels: string[]; ids: string[] }>()
-  for (const id of state.models) {
-    const label = state.labels?.[id] ?? id
-    const tier = googleTier(id, label)
-    const key = tier?.key ?? id
-    const row = groups.get(key) ?? { name: tier?.name ?? label, levels: [], ids: [] }
-    row.ids.push(id)
-    if (tier) row.levels.push(tier.level)
-    groups.set(key, row)
-  }
+  const groups = groupGoogleAccountCatalog(state.models, state.labels)
   return (
     <details className={css.details}>
       <summary>
-        {title}（{groups.size}）
+        {title}（{groups.length}）
       </summary>
       <div className={rows.discoveryList} role="list">
-        {[...groups].map(([key, row]) => (
-          <div key={key} className={rows.discoveryRow} role="listitem" title={row.ids.join(', ')}>
+        {groups.map((row) => (
+          <div
+            key={row.id}
+            className={rows.discoveryRow}
+            role="listitem"
+            title={row.rawIds.join(', ')}
+          >
             <span className={rows.discoveryName}>{row.name}</span>
-            {row.levels.length > 0 && (
-              <span className={rows.discoveryStatus}>{row.levels.join(' / ')}</span>
+            {row.isFamily && (
+              <span className={rows.discoveryStatus}>
+                {row.efforts.map((effort) => effort.label).join(' / ')}
+              </span>
             )}
           </div>
         ))}

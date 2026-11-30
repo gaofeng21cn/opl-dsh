@@ -86,7 +86,7 @@ describe('suite feature preference', () => {
     act(() => f.root.unmount())
   })
 
-  it('keeps the scope selector as the only row in the feature group', () => {
+  it('keeps the scope selector and defaults narration on until the user turns it off', async () => {
     let snapshot: ConfigFormSnapshot<{ conversationStats: 'current' | 'history' }> = {
       status: 'ready',
       value: { conversationStats: 'history' },
@@ -129,6 +129,13 @@ describe('suite feature preference', () => {
     expect(group.querySelector('[data-opl-preference="conversation-counts"]')).not.toBeNull()
     expect(group.textContent).toContain('轮次与步数')
     expect(group.textContent).toContain('历史累计')
+    const narration = [...group.querySelectorAll('button')].find(
+      (button) => button.textContent === labels.zh.progressNarration,
+    )!
+    expect(narration.getAttribute('aria-pressed')).toBe('true')
+    await act(async () => narration.click())
+    expect(form.set).toHaveBeenCalledExactlyOnceWith('dshProgressNarration', false)
+    expect(narration.getAttribute('aria-pressed')).toBe('false')
     act(() => root.unmount())
   })
 })

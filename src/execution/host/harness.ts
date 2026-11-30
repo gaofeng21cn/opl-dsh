@@ -22,6 +22,7 @@ import { inspectHarness, inspectInstalledHarness } from './harness-registry.ts'
 import { maintainHarness } from './harness-maintenance.ts'
 import type { HarnessInstallation } from '../contracts/installations.ts'
 import {
+  ANTIGRAVITY_GOOGLE_PROVIDER,
   executionModelRefKey,
   isRemovableCombination,
   isRetiredModel,
@@ -3613,7 +3614,7 @@ export class HarnessService {
         'HARNESS_PERMISSION',
       )
     const bound =
-      this.replacementFor(session.id, catalog!, definition.modelRef)?.record ??
+      this.replacementFor(session.id, catalog!, options)?.record ??
       [...this.records.values()].find(
         (record) =>
           record.nativeSessionId === options.sessionId && record.combination === definition.id,
@@ -3776,7 +3777,8 @@ export class HarnessService {
       : this.cliOwnsEffort(definition, catalog?.harnesses)
         ? (this.conversationEffort(session.id, definition, catalog!) ?? undefined)
         : ['codex', 'claude'].includes(definition.harnessRef) ||
-            definition.modelRef.provider === MINIMAX_CODE_PROVIDER
+            definition.modelRef.provider === MINIMAX_CODE_PROVIDER ||
+            definition.modelRef.provider === ANTIGRAVITY_GOOGLE_PROVIDER
           ? options.reasoningEffort
           : undefined
     if (input.content)

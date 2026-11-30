@@ -29,22 +29,24 @@ export const PI_HARNESS = 'pi'
 /** Model provider owner that publishes the Pi ids this harness can pin. */
 export const PI_PROVIDER = 'our-free-model'
 
-const GATEWAY_GEMINI_LANES: readonly PiLane[] = ['gemini-4-carbon', 'gemini-4-hydrogen'].map(
-  (model) => ({
-    model,
-    provider: 'opl-pi-gateway-gemini',
-    thinking: 'cli-advertised',
-    thinkingLevelMap: {
-      off: null,
-      minimal: null,
-      low: 'low',
-      medium: 'medium',
-      high: 'high',
-      xhigh: null,
-      max: null,
-    },
-  }),
-)
+const GATEWAY_GEMINI_LANES: readonly PiLane[] = [
+  'gemini-4-neon',
+  'gemini-4-carbon',
+  'gemini-4-hydrogen',
+].map((model) => ({
+  model,
+  provider: 'opl-pi-gateway-gemini',
+  thinking: 'cli-advertised',
+  thinkingLevelMap: {
+    off: null,
+    minimal: null,
+    low: 'low',
+    medium: 'medium',
+    high: 'high',
+    xhigh: model === 'gemini-4-carbon' ? null : 'xhigh',
+    max: null,
+  },
+}))
 
 export const piGatewayGeminiLane = (ref: ModelRef): PiLane | undefined =>
   ref.provider === 'opl-gateway'

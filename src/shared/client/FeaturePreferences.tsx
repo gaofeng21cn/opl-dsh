@@ -6,7 +6,9 @@ import type { StatisticsSettings } from '../../conversation-stats/client/Prefere
 import { StatisticsPreferenceRow } from '../../conversation-stats/client/PreferenceRow.tsx'
 import css from './SettingsSection.module.css'
 
-export type SuiteFeatureSettings = StatisticsSettings
+export type SuiteFeatureSettings = StatisticsSettings & {
+  dshProgressNarration?: boolean
+}
 
 export const labels = {
   zh: {
@@ -18,6 +20,9 @@ export const labels = {
     countsScopeHistory: '历史累计',
     countsScopeHelp:
       '当前对话不计被编辑替换的执行记录；历史累计包含全部执行记录。此选项不改变耗时和用量统计。',
+    progressNarration: '执行进度旁白',
+    progressNarrationDescription:
+      '在多步骤任务开始和关键节点用 1–2 句交代进展，仅作用于 DSH 原生对话。',
     remember: '记住权限预设',
     rememberDescription: '将此后在原生会话中明确选择的权限预设保存为官方默认权限，用于新会话。',
     saveFailed: '设置未能保存，请重试。',
@@ -31,6 +36,9 @@ export const labels = {
     countsScopeHistory: 'All history',
     countsScopeHelp:
       'Current conversation excludes execution records replaced by an edit; all history includes every execution record. Time and token accounting are unchanged.',
+    progressNarration: 'Progress narration',
+    progressNarrationDescription:
+      'Share a brief 1–2 sentence update at the start and key milestones of multi-step DSH native conversations.',
     remember: 'Remember permission preset',
     rememberDescription:
       'Save future explicit native-session permission choices as the official default permission for new conversations.',
@@ -48,6 +56,7 @@ export function FeatureSwitch<T>({
   description,
   saveFailed,
   busyLabel,
+  defaultValue = false,
 }: {
   form: ConfigForm<T>
   field: keyof T & string
@@ -55,13 +64,15 @@ export function FeatureSwitch<T>({
   description: string
   saveFailed: string
   busyLabel?: string
+  defaultValue?: boolean
 }) {
   const source = useRef({
     subscribe: (listener: () => void) => form.subscribe(listener),
     getSnapshot: () => form.getSnapshot(),
   }).current
   const state = useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot)
-  const checked = state.value?.[field] === true
+  const rawValue = state.value?.[field]
+  const checked = typeof rawValue === 'boolean' ? rawValue : defaultValue
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const live = useRef(false)
@@ -131,6 +142,14 @@ export function SuiteFeaturePreferences({
           help: t('countsScopeHelp'),
           saveFailed: t('saveFailed'),
         }}
+      />
+      <FeatureSwitch
+        form={form}
+        field="dshProgressNarration"
+        title={t('progressNarration')}
+        description={t('progressNarrationDescription')}
+        saveFailed={t('saveFailed')}
+        defaultValue={true}
       />
     </div>
   )

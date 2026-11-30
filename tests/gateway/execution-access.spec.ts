@@ -84,6 +84,7 @@ describe('Gateway route metadata for external engines', () => {
     for (const model of [
       'gemini-4-carbon',
       'gemini-4-hydrogen',
+      'gemini-4-neon',
       'gemini-4-argon',
       'gemini-3.8-flash',
     ]) {
@@ -100,7 +101,7 @@ describe('Gateway route metadata for external engines', () => {
         apiKey: 'native-fixture-key',
       })
     }
-    expect(resolve).toHaveBeenCalledTimes(4)
+    expect(resolve).toHaveBeenCalledTimes(5)
     expect(resolve).toHaveBeenCalledWith('OPL_GATEWAY_GEMINI_API_KEY')
     expect(
       (

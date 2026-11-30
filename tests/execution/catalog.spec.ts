@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ANTIGRAVITY_GOOGLE_PROVIDER, modelRefKey } from '../../src/shared/models.ts'
 import {
   defaultExecutionCatalog,
   ExecutionCatalogStore,
@@ -42,6 +43,69 @@ const neutralRoutes = (catalog: ExecutionCatalog, model = neutralModel) =>
     (item) => item.modelRef.provider === neutralProvider && item.modelRef.model === model,
   )
 describe('combination authority', () => {
+  it('cleans only unedited Google account variants after their family enters the live catalog', async () => {
+    const { ExecutionModelResolver } = await import('../../src/execution/host/execution-models.ts')
+    const store = new ExecutionCatalogStore(await root())
+    const initial = await store.get()
+    const provider = ANTIGRAVITY_GOOGLE_PROVIDER
+    const row = (model: string) => {
+      const modelRef = { provider, model }
+      return {
+        id: 'auto:' + modelRefKey(modelRef),
+        name: model,
+        modelRef,
+        harnessRef: 'antigravity',
+        permissionPolicy: 'full-access' as const,
+        isDefault: true,
+        enabled: true,
+      }
+    }
+    const stale = row('gemini-4-neon-low')
+    const customized = { ...row('gemini-4-neon-high'), name: '自定义名称', generated: false }
+    const singleton = row('gemini-test-high')
+    await store.set({
+      ...initial,
+      combinations: [...initial.combinations, stale, customized, singleton],
+    })
+    expect((await store.get()).combinations).toContainEqual(stale)
+    const resolver = new ExecutionModelResolver(
+      {
+        get: () => undefined,
+        llm: {
+          listProviders: () => [{ id: provider, name: 'Google' }],
+          listConfigurableProviders: () => [],
+          listModels: async () => [
+            { id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+            { id: singleton.modelRef.model, name: 'Gemini Test (High)' },
+          ],
+          resolveModelInfo: async (_provider: string, id: string) =>
+            id === customized.modelRef.model ? { id, name: 'Gemini 4 Neon (High)' } : undefined,
+        },
+      } as never,
+      store,
+    )
+    const projected = await resolver.resolve()
+    expect(
+      projected.combinations
+        .filter((item) => item.modelRef.provider === provider)
+        .map((item) => item.id)
+        .sort(),
+    ).toEqual([customized.id, row('gemini-4-neon').id, singleton.id].sort())
+    const saved = await store.get()
+    expect(saved.combinations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining(customized),
+        expect.objectContaining(singleton),
+      ]),
+    )
+    expect(saved.combinations.some((item) => item.id === stale.id)).toBe(false)
+    expect(projected.models).toContainEqual(
+      expect.objectContaining({
+        ref: customized.modelRef,
+        available: true,
+      }),
+    )
+  })
   it('removes one saved combination without overwriting a concurrent proxy update', async () => {
     const store = new ExecutionCatalogStore(await root())
     const original = await store.get()
@@ -524,7 +588,7 @@ describe('user model choices', () => {
 
   it.each([
     {
-      modelRef: { provider: 'opl-gateway', model: 'codex::deepseek-flash' },
+      modelRef: { provider: 'opl-gateway', model: 'codex::unadapted-model' },
       advertised: true,
     },
     {
