@@ -32,6 +32,11 @@ on:
     types: [published]
 permissions:
   contents: read
+
+concurrency:
+  group: official-compatibility-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   official-desktop:
     name: Official Desktop (${{ matrix.os }})
