@@ -83,13 +83,12 @@ export function UpdateNotice({
     ) : null
   }
   if (!status) return null
-  const version = status.pendingVersion ?? status.release!.version
-  const pendingOutdated = Boolean(
-    status.pendingVersion && status.release && status.pendingVersion !== status.release.version,
-  )
   const canDirectApply = Boolean(
-    !status.localCandidate && !pendingOutdated && status.release?.compatibility === 'enhancement',
+    !status.localCandidate && status.release?.compatibility === 'enhancement',
   )
+  const version = canDirectApply
+    ? status.release!.version
+    : (status.pendingVersion ?? status.release!.version)
   const handoff = restart?.phase === 'handoff'
   const updating = view.operation === 'apply' || view.operation === 'prepare' || status.preparing
   const label = t(

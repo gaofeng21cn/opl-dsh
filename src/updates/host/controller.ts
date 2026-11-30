@@ -9,6 +9,7 @@ import type {
   OplUpdateStatus,
 } from '../contracts.ts'
 import { describeUpdateFailure } from '../../../installer/update-errors.mjs'
+import { gt } from 'semver'
 import { defaultUpdatePolicy, IdleUpdateCoordinator, updatePolicy } from './idle.ts'
 
 export interface InstalledUpdateIdentity {
@@ -25,6 +26,7 @@ export interface UpdateOperations {
   save(status: OplUpdateStatus): Promise<void>
   discover(current: InstalledUpdateIdentity, signal: AbortSignal): Promise<OplUpdateRelease | null>
   pending(): Promise<string | null>
+  preparedUpdateNeedsReplacement?(): Promise<boolean>
   armPending?(): Promise<void>
   prepare(signal: AbortSignal, expectedVersion: string): Promise<void>
   cancel(): Promise<void>
@@ -557,14 +559,22 @@ export class UpdateController implements OplUpdateApi {
         throw Error('A full Suite installer is required')
       const version = this.value.release.version
       const epoch = ++this.applyEpoch
-      if (this.value.pendingVersion && this.value.pendingVersion !== version) {
+      const pending = this.value.pendingVersion
+      if (pending && stable.test(pending) && gt(pending, version)) {
         this.value.error = 'prepare-release-changed'
         this.value.failure = { stage: 'confirm', reason: 'release-changed' }
         await this.persist().catch(() => {})
         this.publish()
         return structuredClone(this.value)
       }
-      if (this.value.pendingVersion !== version) await this.prepare()
+      if (
+        this.value.pendingVersion !== version ||
+        (await this.operations.preparedUpdateNeedsReplacement?.())
+      ) {
+        if (this.closed || this.applyEpoch !== epoch) return structuredClone(this.value)
+        const prepared = await this.prepare()
+        if (prepared.error) return structuredClone(this.value)
+      }
       if (this.closed || this.applyEpoch !== epoch) return structuredClone(this.value)
       if (this.value.pendingVersion !== version) {
         this.value.error ??= 'prepare-failed'

@@ -206,8 +206,8 @@ describe('Host update discovery and preparation', () => {
     },
   )
 
-  it('reuses a matching prepared plan and rejects a different prepared version', async () => {
-    for (const pending of [offer.version, '0.2.99']) {
+  it('reuses a matching prepared plan and preserves a newer prepared version', async () => {
+    for (const pending of [offer.version, '0.3.1']) {
       const f = fixture()
       vi.mocked(f.operations.pending).mockResolvedValue(pending)
       f.operations.inspect = vi.fn(async () => null)
@@ -226,6 +226,24 @@ describe('Host update discovery and preparation', () => {
       }
       await f.controller.dispose()
     }
+  })
+
+  it.each(['older', 'attempted'])('prepares the offered update over an %s plan', async (kind) => {
+    const f = fixture()
+    const pending = vi.mocked(f.operations.pending)
+    pending.mockResolvedValue(kind === 'older' ? '0.2.1' : offer.version)
+    f.operations.preparedUpdateNeedsReplacement = vi.fn(async () => kind === 'attempted')
+    f.operations.inspect = vi.fn(async () => null)
+    f.operations.handoff = vi.fn(async () => {})
+    vi.mocked(f.operations.prepare).mockImplementation(async () => {
+      pending.mockResolvedValue(offer.version)
+    })
+    await f.controller.check()
+    const result = await f.controller.applyNow()
+    expect(f.operations.prepare).toHaveBeenCalledWith(expect.any(AbortSignal), offer.version)
+    expect(f.operations.handoff).toHaveBeenCalledOnce()
+    expect(result.pendingVersion).toEqual(offer.version)
+    await f.controller.dispose()
   })
 
   it('does not restart after preparation fails or completes without a confirmed plan', async () => {
