@@ -1,6 +1,6 @@
 cask "opl-dsh" do
-  version "0.2.91"
-  sha256 "5250dbbb9f62c350bc87209e3d4083391af53193f54993c65cc885ecdeed6dc6"
+  version "0.2.92"
+  sha256 "5c0c7b6cca040a813147883591fcfacee0cc8960e57b1603f56407ab58ba0d3a"
 
   url "https://github.com/gaofeng21cn/opl-dsh/releases/download/opl-dsh-v#{version}/OPL-DSH-Enhancements.zip"
   name "OPL DSH"
