@@ -117,9 +117,9 @@ export async function apply(ctx: Context): Promise<void> {
       if (typeof ctx.locale.bind === 'function')
         collaborationT = ctx.locale.bind(COLLABORATION_SETTINGS_NAMESPACE)
     }
-    ctx.plugin(
-      execution,
-      coordinationCall
+    ctx.plugin(execution, {
+      openExecutionSettings: () => openSettings?.('engines'),
+      ...(coordinationCall
         ? {
             renderCollaboration: () => (
               <collaboration.CoordinationSection
@@ -131,8 +131,8 @@ export async function apply(ctx: Context): Promise<void> {
               />
             ),
           }
-        : {},
-    )
+        : {}),
+    })
   } else if (coordinationRemote) {
     ctx.plugin(collaboration)
   }

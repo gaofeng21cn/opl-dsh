@@ -12,10 +12,9 @@ import type { ExecutionCall as Call } from '../../shared/client/remote-call.ts'
 import { defaultExecutionT, type ExecutionSettingsT } from './execution-settings-locales.ts'
 
 /**
- * One user-facing execution & collaboration page. Common tasks (detecting local engines,
- * one-click install/update, per-harness proxies, and custom standard ACP engines) sit flat at the
- * top, while default overrides, turn limits, and cross-harness collaboration sit inside
- * collapsible panels below.
+ * One user-facing execution & combinations page. Model × Harness combinations and local
+ * execution engines sit flat at the top as first-class cards, while turn limits and
+ * cross-harness collaboration sit inside collapsible panels below.
  */
 export function ExecutionSettings({
   call,
@@ -35,18 +34,28 @@ export function ExecutionSettings({
         <h2 className={css.title}>{t('pageTitle')}</h2>
         <p className={css.intro}>{t('pageIntro')}</p>
       </div>
-      <HarnessSettings call={call} embedded t={t} />
-      <details className={css.details}>
-        <summary>{t('sectionCustomDefaults')}</summary>
-        <div className={css.detailsBody}>
-          <ExecutionCatalogSection
-            call={call}
-            embedded
-            refreshKey={miniMaxIntegrationEnabled(minimaxSnapshot)}
-            t={t}
-          />
+      <section className={css.card} data-opl-panel="combinations-card">
+        <div className={css.cardHeader}>
+          <div className={css.cardHeaderText}>
+            <h3 className={css.cardTitle}>{t('sectionCombinationsTitle')}</h3>
+            <p className={css.preferenceDescription}>{t('sectionCombinationsIntro')}</p>
+          </div>
         </div>
-      </details>
+        <ExecutionCatalogSection
+          call={call}
+          embedded
+          refreshKey={miniMaxIntegrationEnabled(minimaxSnapshot)}
+          t={t}
+        />
+      </section>
+      <section className={css.card} data-opl-panel="engines-card">
+        <div className={css.cardHeader}>
+          <div className={css.cardHeaderText}>
+            <h3 className={css.cardTitle}>{t('sectionEnginesTitle')}</h3>
+          </div>
+        </div>
+        <HarnessSettings call={call} embedded t={t} />
+      </section>
       <details className={css.details}>
         <summary>{t('sectionLimits')}</summary>
         <div className={css.detailsBody}>

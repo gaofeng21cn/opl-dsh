@@ -1028,7 +1028,7 @@ describe('每个外部 Harness 独立的代理设置', () => {
     ])
   })
 
-  it('Gemini 的官方与自定义组合不再重复显示默认后缀', async () => {
+  it('Gemini 的官方与自定义组合展示 Harness 胶囊去重名称，仅默认项标默认', async () => {
     const ref = { provider: 'opl-gateway', model: 'gemini::gemini-4-carbon' }
     const data = {
       ...catalog(),
@@ -1063,9 +1063,14 @@ describe('每个外部 Harness 独立的代理设置', () => {
     const view = await open(call, ExecutionCatalogSection)
     const rows = walk(view).filter((node) => node.getAttribute?.('data-opl-combination'))
     expect(rows).toHaveLength(2)
-    for (const row of rows) {
-      expect(text(walk(row).find((node) => node.nodeName === 'SUMMARY')!)).not.toContain('默认')
-    }
+    const officialSummary = text(walk(rows[0]!).find((node) => node.nodeName === 'SUMMARY')!)
+    const customSummary = text(walk(rows[1]!).find((node) => node.nodeName === 'SUMMARY')!)
+    expect(officialSummary).toContain('Antigravity CLI')
+    expect(officialSummary).toContain('默认')
+    expect(officialSummary.match(/Antigravity CLI/g)).toHaveLength(1)
+    expect(customSummary).toContain('OpenCode')
+    expect(customSummary).not.toContain('默认')
+    expect(customSummary.match(/OpenCode/g)).toHaveLength(1)
   })
 
   it('编辑官方配对的默认项或名称后仍留在官方分组', async () => {

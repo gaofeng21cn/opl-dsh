@@ -72,7 +72,7 @@ Issue 在实现前记录这些判断，PR 在合并前核对实现与用户目�
 
 | 展示名称 | 包与配置 owner | 设置页面布局 | 职责与关闭行为 |
 | --- | --- | --- | --- |
-| OPL DSH | `@one-person-lab/dsh-opl`；`opl-suite` | 「OPL Gateway」与「执行引擎与协作」两页，及通用设置条目 | Gateway、首启、引擎与组合、跨引擎协作、更新与通用体验；关闭后保留配置与会话，官方及第三方来源继续运行 |
+| OPL DSH | `@one-person-lab/dsh-opl`；`opl-suite` | 「OPL Gateway」与「执行引擎与组合」两页，及通用设置条目 | Gateway、首启、引擎与组合、跨引擎协作、更新与通用体验；关闭后保留配置与会话，官方及第三方来源继续运行 |
 
 停止状态下，安装器通过官方包管理操作升级或修复单一插件包；升级旧三包（`dsh-execution`/`dsh-collaboration`）时，一次性将旧 `cordis.patch.yml` 中的执行与协作配置字段合入 `opl-suite`（保留目标显式值并保存 `cordis.patch.before-v2-merge.yml`），移除旧包引用后保持组合 ID、官方会话与交付记录位置不变。
 

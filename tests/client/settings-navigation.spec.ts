@@ -79,7 +79,7 @@ describe('third-party settings section title normalization', () => {
       { id: 'agent-presets', order: 20, label: 'Agent 预设' },
       { id: 'remote-connection', order: 25, label: '远程连接' },
       { id: 'our-free-model', order: 35, label: 'Our Free Model' },
-      { id: 'opl-execution', order: SETTINGS_ORDER['opl-execution'], label: '执行引擎与协作' },
+      { id: 'opl-execution', order: SETTINGS_ORDER['opl-execution'], label: '执行引擎与组合' },
       { id: 'opl-updates', order: SETTINGS_ORDER['opl-updates'], label: '更新' },
       { id: 'bili', order: 100, label: () => 'bili设置' },
     ]
@@ -114,8 +114,10 @@ describe('third-party settings section title normalization', () => {
     await Promise.resolve()
 
     expect(core.getVersion('settings.section')).toBeGreaterThan(initialVersion)
-    const sortedIds = core
-      .entries('settings.section')
+    const exposedEntries = (
+      ctx.get('slots') as { entries: (key: string) => ReturnType<typeof core.entries> }
+    ).entries('settings.section')
+    const sortedIds = exposedEntries
       .map((entry) => ({
         id: entry.options.id,
         order: entry.options.order ?? 0,
@@ -126,7 +128,6 @@ describe('third-party settings section title normalization', () => {
       'general',
       'models',
       'opl-gateway',
-      'plugins',
       'agent-presets',
       'remote-connection',
       'opl-execution',
@@ -135,6 +136,9 @@ describe('third-party settings section title normalization', () => {
       'third-party-demo',
       'bili',
     ])
+    expect(core.entries('settings.section').some((entry) => entry.options.id === 'plugins')).toBe(
+      true,
+    )
     const demoEntry = core
       .entries('settings.section')
       .find((entry) => entry.options.id === 'third-party-demo')!
@@ -148,10 +152,94 @@ describe('third-party settings section title normalization', () => {
 
     disposeNormalization()
     await host.dispose()
+    expect(
+      (ctx.get('slots') as { entries: (key: string) => ReturnType<typeof core.entries> })
+        .entries('settings.section')
+        .some((entry) => entry.options.id === 'plugins'),
+    ).toBe(true)
     expect(resolveSlotLabel(biliBeforeDisposal.options.label)).toBe('bili设置')
     expect(biliBeforeDisposal.options.order).toBe(100)
     expect(ofmBeforeDisposal.options.order).toBe(35)
     expect(resolveSlotLabel(demoEntry.options.label)).toBe('demo设置')
     expect(demoEntry.options.order).toBe(5)
+  })
+
+  it('filters redundant plugins entry through Cordis Service proxy and restores cleanly on disposal', async () => {
+    const core = new SlotCore()
+    const ctx = new Context()
+    cleanups.push(() => ctx.fiber.dispose())
+
+    class CordisSlots extends Service {
+      constructor(provider: Context) {
+        super(provider, 'slots')
+      }
+      entries(key: string) {
+        return core.entries(key)
+      }
+      subscribe(key: string, fn: () => void) {
+        return core.subscribe(key, fn)
+      }
+      register(options: Parameters<SlotCore['register']>[0], component: unknown) {
+        return core.register(options, component)
+      }
+    }
+
+    await ctx.plugin({
+      name: 'slots-provider',
+      apply(provider: Context) {
+        new CordisSlots(provider)
+      },
+    })
+
+    core.registerFactory(
+      {
+        name: 'settings.section.view',
+        scope: 'root',
+        children: { 'settings.section': { kind: 'list', scope: 'root' } },
+      } as never,
+      () => null,
+    )
+    core.register(
+      { name: 'settings.section', id: 'general', order: 0, label: 'General' } as never,
+      () => null,
+    )
+    core.register(
+      { name: 'settings.section', id: 'plugins', order: 15, label: 'Plugins' } as never,
+      () => null,
+    )
+    core.register(
+      { name: 'settings.section', id: 'bili', order: 20, label: 'bili设置' } as never,
+      () => null,
+    )
+
+    let consumer!: Context
+    await ctx.plugin({
+      name: 'settings-consumer',
+      inject: ['slots'],
+      apply(provider: Context) {
+        consumer = provider
+      },
+    })
+
+    let disposeNormalization!: () => void
+    const normalizer = await ctx.plugin({
+      name: 'normalizer',
+      inject: ['slots'],
+      apply(provider: Context) {
+        disposeNormalization = installSettingsSectionTitleNormalization(provider)
+      },
+    })
+
+    const firstSnapshot = (consumer.get('slots') as CordisSlots).entries('settings.section')
+    const secondSnapshot = (consumer.get('slots') as CordisSlots).entries('settings.section')
+    expect(firstSnapshot).toBe(secondSnapshot)
+    expect(firstSnapshot.map((entry) => entry.options.id)).toEqual(['general', 'bili'])
+    expect(resolveSlotLabel(firstSnapshot[1]!.options.label)).toBe('Billion Context')
+
+    disposeNormalization()
+    await normalizer.dispose()
+
+    const restored = (consumer.get('slots') as CordisSlots).entries('settings.section')
+    expect(restored.map((entry) => entry.options.id)).toEqual(['general', 'plugins', 'bili'])
   })
 })

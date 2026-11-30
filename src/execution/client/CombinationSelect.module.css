@@ -303,3 +303,58 @@
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
 }
+.paneHeader {
+  padding: 4px 7px 6px;
+  margin-bottom: 4px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+}
+.paneModelTitle {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 17px;
+  color: var(--dsw-alias-label-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.paneModelSubtitle {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.engineRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.engineOption {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.rowDefaultAction {
+  flex: none;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.rowDefaultAction:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+.rowDefaultAction:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.manageAction {
+  composes: defaultAction;
+  color: var(--dsw-alias-label-tertiary);
+}

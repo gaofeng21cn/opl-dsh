@@ -1,9 +1,15 @@
 export const EXECUTION_SETTINGS_NAMESPACE = 'settings.oplExecution'
 
 export const executionSettingsZh = {
-  pageTitle: '执行引擎与协作',
+  pageTitle: '执行引擎与组合',
   pageIntro:
-    '日常对话会自动按推荐策略匹配引擎，也可在聊天框「执行引擎」里为任意模型随时自由切换；本页用于管理本机执行引擎、网络代理、可选默认预设及跨引擎协作。',
+    '各模型默认绑定官方推荐 Harness，也可在本页或聊天框「执行引擎」面板中自由排列组合任意模型与已适配执行引擎，并管理本机引擎、网络代理与跨引擎协作。',
+  sectionCombinationsTitle: '模型与 Harness 组合',
+  sectionCombinationsIntro:
+    '默认保留各模型与官方 Harness 的推荐绑定；可在此自由搭配任意可用模型与已适配执行引擎，或调整某模型的默认组合。',
+  sectionEnginesTitle: '本机执行引擎',
+  defaultBadge: '默认',
+  officialRecommendedOption: '{name}（官方推荐）',
   sectionCustomDefaults: '自定义默认规则与快捷预设',
   sectionLimits: '运行超时与队列限制',
   sectionCollaboration: '跨引擎协作与外部 Codex 委派',
@@ -137,13 +143,13 @@ export const executionSettingsZh = {
   ofmDiscoveryIntro:
     '这些模型来自 OFM 的实时目录。状态仅表示当前登记情况，不会自动启用或发送测试请求。',
   recommendedSummary: '启用与添加组合（{count}）',
-  customAddSummary: '手动添加组合',
+  customAddSummary: '添加模型 × Harness 组合',
   modelField: '模型',
   selectModelPlaceholder: '选择模型',
   harnessField: 'Harness',
   selectModelFirstPlaceholder: '先选择模型',
   selectHarnessPlaceholder: '选择已适配的 Harness',
-  noMoreHarnessesPlaceholder: '暂无其他已适配的 Harness',
+  noMoreHarnessesPlaceholder: '该模型的全部已适配 Harness 均已在上方列出，请直接勾选启用',
   permissionField: '权限',
   selectPermissionPlaceholder: '选择权限',
   singlePermissionNote: '此执行引擎仅支持{permission}。',
@@ -191,9 +197,15 @@ export const executionSettingsZh = {
 export type ExecutionSettingsLocaleKey = keyof typeof executionSettingsZh
 
 export const executionSettingsEn: Record<ExecutionSettingsLocaleKey, string> = {
-  pageTitle: 'Engines & Team',
+  pageTitle: 'Engines & Combos',
   pageIntro:
-    'Daily chats pick the recommended engine automatically, and you can switch per model anytime from the composer selector. Manage local engines, network proxies, optional defaults, and cross-engine collaboration here.',
+    'Models use official recommended Harnesses by default, and you can freely mix and match any model with any compatible engine here or directly in the composer menu, alongside local engine setup and team delegation.',
+  sectionCombinationsTitle: 'Model × Harness combinations',
+  sectionCombinationsIntro:
+    'Official model-to-Harness pairings are enabled by default; pair any available model with any compatible engine or change defaults below.',
+  sectionEnginesTitle: 'Local execution engines',
+  defaultBadge: 'Default',
+  officialRecommendedOption: '{name} (Recommended)',
   sectionCustomDefaults: 'Custom default rules & quick presets',
   sectionLimits: 'Turn timeouts & queue limits',
   sectionCollaboration: 'Cross-engine collaboration & external Codex delegation',
@@ -329,13 +341,14 @@ export const executionSettingsEn: Record<ExecutionSettingsLocaleKey, string> = {
   ofmDiscoveryIntro:
     'Models listed live by OFM. Status reflects current registration only and does not enable them or send test requests.',
   recommendedSummary: 'Enable & add combinations ({count})',
-  customAddSummary: 'Add custom combination',
+  customAddSummary: 'Add model × Harness combination',
   modelField: 'Model',
   selectModelPlaceholder: 'Select model',
   harnessField: 'Harness',
   selectModelFirstPlaceholder: 'Select a model first',
   selectHarnessPlaceholder: 'Select compatible Harness',
-  noMoreHarnessesPlaceholder: 'No other compatible Harnesses',
+  noMoreHarnessesPlaceholder:
+    'All compatible Harnesses are already listed above — enable them there',
   permissionField: 'Permission',
   selectPermissionPlaceholder: 'Select permission',
   singlePermissionNote: 'This engine only supports {permission}. ',

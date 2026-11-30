@@ -385,34 +385,32 @@ export async function verifyDesktopClient(
   const panels = [
     { label: ['通用设置', 'General'], marker: 'notifications' },
     { label: ['OPL Gateway'], marker: 'gateway' },
-    { label: ['执行引擎与协作', 'Engines & Team'], marker: 'execution-settings' },
+    { label: ['执行引擎与组合', 'Engines & Combos'], marker: 'execution-settings' },
     { label: ['更新', 'Updates'], marker: 'updates' },
     { label: ['模型', 'Models'], marker: 'gateway-models-footer' },
   ]
   const screenshots = result.screenshots
   const expectedNavigation = [
-    ...['插件管理', '内置插件'].map((plugins) => [
+    [
       '通用设置',
       '模型',
       'OPL Gateway',
-      plugins,
       'Agent 预设',
-      '执行引擎与协作',
+      '执行引擎与组合',
       '更新',
       'Our Free Model',
       ...(billionContextEnabled ? ['Billion Context'] : []),
-    ]),
-    ...['Plugins', 'Built-in plugins'].map((plugins) => [
+    ],
+    [
       'General',
       'Models',
       'OPL Gateway',
-      plugins,
       'Agent presets',
-      'Engines & Team',
+      'Engines & Combos',
       'Updates',
       'Our Free Model',
       ...(billionContextEnabled ? ['Billion Context'] : []),
-    ]),
+    ],
   ]
   await waitFor(
     `(() => {const labels=Array.from(${settingsNav}.querySelectorAll('button')).map(x=>x.textContent.trim());return ${JSON.stringify(expectedNavigation)}.some(expected=>JSON.stringify(labels)===JSON.stringify(expected))})()`,
@@ -648,14 +646,14 @@ export async function verifyDesktopClient(
         '取消全选后仍有已启用组合，包括隐藏的不可用项',
       )
       await pipe.evaluate(session, clickLabel(['通用设置', 'General'], settingsNav))
-      await pipe.evaluate(session, clickLabel(['执行引擎与协作', 'Engines & Team'], settingsNav))
+      await pipe.evaluate(session, clickLabel(['执行引擎与组合', 'Engines & Combos'], settingsNav))
       await pipe.evaluate(
         session,
         `for (const d of document.querySelectorAll('[data-opl-panel="execution"] > details')) if (d.querySelector('[data-opl-panel="catalog"]')) d.open = true`,
       )
       await waitFor(
         `Boolean(document.querySelector('[data-opl-panel="catalog"]')) && !document.querySelector('[data-opl-panel="catalog"]').getAttribute('aria-busy')?.includes('true')`,
-        '重开执行引擎与协作页未完成',
+        '重开执行引擎与组合页未完成',
       )
       if (await pipe.evaluate(session, `Boolean(document.querySelector('[data-opl-combination]'))`))
         throw new Error('重开设置后已停用组合重新出现')

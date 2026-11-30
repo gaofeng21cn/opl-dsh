@@ -38,10 +38,10 @@ export async function verifyRoleClient(pipe, screenshot) {
       )
       await waitFor(click(['设置', 'Settings']), '设置入口未找到')
     }
-    await waitFor(click(['执行引擎与协作', 'Engines & Team']), '执行引擎与协作入口未显示')
+    await waitFor(click(['执行引擎与组合', 'Engines & Combos']), '执行引擎与组合入口未显示')
     await waitFor(
       'Boolean(document.querySelector(\'[data-opl-panel="execution"]\'))',
-      '执行引擎与协作设置页未加载',
+      '执行引擎与组合设置页未加载',
     )
     await pipe.evaluate(
       sessionId,
