@@ -91,9 +91,24 @@ export const inject = [
 
 /** Runtime view used to bridge the model-menu extension slots across DSH versions. */
 type DynamicSlotApi = {
-  entries: (key: string) => ReadonlyArray<{ children?: Readonly<Record<string, unknown>> }>
+  entries: (key: string) => ReadonlyArray<{
+    children?: Readonly<Record<string, unknown>>
+    options?: Readonly<{ priority?: number; id?: string; key?: string }>
+  }>
   inject: (key: string, callback: () => unknown) => () => void
   register: (options: Record<string, unknown>, component: unknown) => () => void
+}
+
+/** Pick an unoccupied priority for a single-occupant slot so optional peers never clash at priority 0. */
+export function availableSinglePriority(
+  slots: Pick<DynamicSlotApi, 'entries'>,
+  name: string,
+  preferred: number,
+): number {
+  const occupied = new Set(slots.entries(name).map((entry) => entry.options?.priority ?? 0))
+  let candidate = preferred
+  while (occupied.has(candidate)) candidate -= 1
+  return candidate
 }
 
 /**
@@ -401,6 +416,7 @@ export function apply(ctx: Context, config: ClientConfig = {}): void {
     dynamicSlots.register(
       {
         name: 'conversation.input.model.label',
+        priority: availableSinglePriority(dynamicSlots, 'conversation.input.model.label', -10),
         inject: (sessionId: string) => ({
           sessionId,
           store: labelStore,
@@ -464,11 +480,14 @@ export function apply(ctx: Context, config: ClientConfig = {}): void {
       QueueStatus,
     ),
   )
-  // 官方 activity 插槽在编辑时让出工具栏宽度，收起附件、权限和模型等普通控件。
-  ctx.slots.inject('conversation.input.activity', () =>
+  // 官方 conversation.input.activity 为单实例插槽（供语音输入等独占工具栏活动使用）；
+  // 消息编辑取消与错误提示挂到列表插槽 conversation.input.right，避免冲突并保留官方语音输入。
+  ctx.slots.inject('conversation.input.right', () =>
     ctx.slots.register(
       {
-        name: 'conversation.input.activity',
+        name: 'conversation.input.right',
+        id: 'opl-message-edit',
+        order: 20,
         inject: (sessionId) => ({
           session: messageEditFor(sessionId),
           sessionId,
