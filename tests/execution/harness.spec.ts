@@ -47,6 +47,7 @@ import type { ExternalMessageEditTransactions } from '../../src/execution/host/m
 import type { HarnessSession } from '../../src/execution/contracts/sessions.ts'
 import { HARNESS_INPUT_MAX_LENGTH } from '../../src/execution/host/harness-input.ts'
 import { HISTORY_NOTICE } from '../../src/execution/host/multimodal-prompt.ts'
+import { NativeHarnessConversations } from '../../src/execution/host/native-conversations.ts'
 const cleanups: (() => Promise<unknown>)[] = []
 afterEach(async () => {
   vi.unstubAllEnvs()
@@ -268,6 +269,42 @@ describe('historical session admission', { timeout: 15_000 }, () => {
       turns: [{ operationId: 'first', state: 'completed' }],
     })
     expect(await readFile(join(root, 'calls.txt'), 'utf8')).toBe('authorized-once\n')
+  })
+
+  it('does not import a retired full-access history into an official conversation', async () => {
+    const { service, root, options, ctx } = await setup()
+    await service.dispose()
+    const store = new HarnessSessionStore(options.home)
+    const record = {
+      id: 'retired-history',
+      combination: 'step-code/retired-model',
+      harnessRef: 'step-code',
+      modelRef: { provider: 'retired', model: 'retired-model' },
+      cwd: root,
+      origin: { kind: 'desktop', sessionId: 'manual' } as const,
+      sandbox: 'full-access' as const,
+      acpSessionId: '',
+      title: 'Retired history',
+      createdAt: new Date(1).toISOString(),
+      updatedAt: new Date(1).toISOString(),
+      turns: [],
+    } satisfies HarnessSession
+    await store.saveChanged([record])
+
+    Object.assign(ctx, { logger: { warn: vi.fn() } })
+    const conversations = new NativeHarnessConversations(ctx)
+    const ensure = vi.spyOn(conversations, 'ensure')
+    const restored = new HarnessService(ctx, options, conversations)
+    cleanups.push(() => restored.dispose())
+    await restored.ready
+
+    expect(ensure).not.toHaveBeenCalled()
+    expect(await restored.snapshot({ sessionId: record.id })).toMatchObject(record)
+    await expect(
+      restored.prompt({ sessionId: record.id, text: 'must-not-import', operationId: 'retired' }),
+    ).rejects.toThrow('尚未安装对应 Harness 适配器')
+    expect(ensure).not.toHaveBeenCalled()
+    expect(await store.load()).toEqual([record])
   })
 })
 
