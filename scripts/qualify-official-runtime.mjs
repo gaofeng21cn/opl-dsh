@@ -1,9 +1,8 @@
 /** Qualify real, unmodified official Desktop with a fresh disposable profile. */
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { copyFile, mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { parse as parseYaml } from 'yaml'
@@ -23,6 +22,11 @@ import {
   verifyPluginPresentation,
 } from './qualification-client.mjs'
 import { startModelPluginFixture } from './qualification-model-plugins.mjs'
+import {
+  officialArchiveName,
+  officialArchiveSha512,
+  restoreOfficialArchive,
+} from './qualification-official-archive.mjs'
 import {
   verifyHarnessTranscriptClient,
   verifyHarnessLiveTranscriptClient,
@@ -533,6 +537,27 @@ try {
   await writeFile(environment.OPL_DESKTOP_LAUNCHER, 'Qualification owns launch and cleanup.\n', {
     mode: 0o600,
   })
+  const releaseManifest = process.env.OPL_QUALIFICATION_RELEASE_MANIFEST
+  const cacheDir = process.env.OPL_QUALIFICATION_OFFICIAL_CACHE
+  const compatibilityFeed = process.env.OPL_QUALIFICATION_OFFICIAL_FEED
+  let feed
+  if (releaseManifest) {
+    const manifest = validateReleaseManifest(JSON.parse(await readFile(releaseManifest, 'utf8')), {
+      tagName: `opl-dsh-v${artifact.enhancementVersion}`,
+      requireMatchingOfficialFeeds: true,
+    })
+    feed = manifest.official.feeds?.[officialPlatformKey()]
+    if (!feed || feed.version !== artifact.officialVersion)
+      throw Error('Official feed does not match the frozen release payload')
+  } else if (compatibilityFeed) {
+    feed = JSON.parse(compatibilityFeed)
+  }
+  if (feed && !cli.download) throw Error('Official archive verification requires download mode')
+  const archiveName = feed && officialArchiveName(feed.version)
+  const archive = archiveName && join(suite, 'cache', archiveName)
+  const restored =
+    cacheDir && archive ? await restoreOfficialArchive(cacheDir, archive, feed) : false
+  if (cacheDir) console.log(`Official desktop archive cache: ${restored ? 'hit' : 'miss'}`)
   if (cli.download) {
     if (process.platform === 'darwin') {
       await run('/bin/bash', [join(payload, 'install.command')], { timeout: 1200000 })
@@ -559,26 +584,19 @@ try {
     }
     evidence.checks.downloadIntegrity = { sha512: true, owner: 'official installer' }
   }
-  const releaseManifest = process.env.OPL_QUALIFICATION_RELEASE_MANIFEST
-  if (releaseManifest) {
-    if (!cli.download) throw Error('Frozen official archive verification requires download mode')
-    const manifest = validateReleaseManifest(JSON.parse(await readFile(releaseManifest, 'utf8')), {
-      tagName: `opl-dsh-v${artifact.enhancementVersion}`,
-      requireMatchingOfficialFeeds: true,
-    })
-    const feed = manifest.official.feeds?.[officialPlatformKey()]
-    if (!feed || feed.version !== artifact.officialVersion)
-      throw Error('Official feed does not match the frozen release payload')
-    const suffix = process.platform === 'darwin' ? '.zip' : '-win-x64.exe'
-    const archive = join(suite, 'cache', `deepseek-harness-${feed.version}${suffix}`)
-    const hash = createHash('sha512')
-    for await (const chunk of createReadStream(archive)) hash.update(chunk)
-    const archiveSha512 = hash.digest('base64')
-    if (archiveSha512 !== feed.sha512)
-      throw Error('Official installer differs from the frozen feed')
-    evidence.checks.downloadIntegrity.archiveSha512 = archiveSha512
-  }
   await verifyOfficial()
+  if (feed) {
+    if (evidence.officialVersion !== feed.version)
+      throw Error('Installed official desktop version differs from the resolved feed')
+    const archiveSha512 = await officialArchiveSha512(archive)
+    if (archiveSha512 !== feed.sha512)
+      throw Error('Official installer differs from the resolved feed')
+    evidence.checks.downloadIntegrity.archiveSha512 = archiveSha512
+    if (cacheDir && !restored) {
+      await mkdir(cacheDir, { recursive: true })
+      await copyFile(archive, join(cacheDir, archiveName), constants.COPYFILE_FICLONE)
+    }
+  }
   environment.OPL_QUALIFICATION_OFFICIAL_VERSION = evidence.officialVersion
   const profile = join(root, 'profiles/desktop')
   await mkdir(profile, { recursive: true })

@@ -11,20 +11,10 @@ on:
       - 'src/**'
       - 'installer/**'
       - 'scripts/build-native-bridge.mjs'
-      - 'scripts/qualif*.mjs'
-      - 'scripts/verify-official-runtime.mjs'
-      - '.github/workflows/official-compatibility.yml'
-  push:
-    branches: [main]
-    paths:
-      - '.gitattributes'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'build.mjs'
-      - 'cordis.patch.yml'
-      - 'src/**'
-      - 'installer/**'
-      - 'scripts/build-native-bridge.mjs'
+      - 'scripts/official-desktop-feeds.mjs'
+      - 'scripts/release-recovery.mjs'
+      - 'scripts/resolve-official-desktop-feed.mjs'
+      - '.github/workflows/stable-release.yml'
       - 'scripts/qualif*.mjs'
       - 'scripts/verify-official-runtime.mjs'
       - '.github/workflows/official-compatibility.yml'
@@ -71,8 +61,19 @@ jobs:
       - name: Verify coordinator hooks in Windows shells
         if: matrix.os == 'windows-latest'
         run: node --test tests/coordinator-hook-shells.test.mjs
-      - name: Download verified official desktop and run isolated qualification
+      - name: Resolve official desktop archive identity
+        id: official-feed
+        run: node scripts/resolve-official-desktop-feed.mjs
+      - name: Restore official desktop archive
+        uses: actions/cache@v6
+        with:
+          path: dist/official-cache
+          key: opl-dsh-official-v1-${{ runner.os }}-${{ steps.official-feed.outputs.version }}-${{ steps.official-feed.outputs.fingerprint }}
+      - name: Run isolated official desktop qualification
         id: qualification
+        env:
+          OPL_QUALIFICATION_OFFICIAL_CACHE: dist/official-cache
+          OPL_QUALIFICATION_OFFICIAL_FEED: ${{ steps.official-feed.outputs.feed }}
         run: node scripts/qualify-official-runtime.mjs --download --evidence dist/official-qualification.json
       - uses: actions/upload-artifact@v7
         if: ${{ always() && (steps.qualification.outcome == 'success' || steps.qualification.outcome == 'failure') }}

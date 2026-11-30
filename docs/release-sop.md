@@ -9,8 +9,8 @@
 每日发布依次准备候选、打包、并行验收、公开回读和同步 Homebrew。
 
 1. **`prepare`**（GitHub Ubuntu）检查产品和官方更新，固定源码提交与双平台官方清单。新增候选时提交版本号和 canonical tag。准备中文发布说明草稿并上传为 `release-notes`。
-2. **`package`**（GitHub macOS arm64）在冻结源码上执行门禁、打包与全量测试，核对实时官方清单，上传两个安装器、增强 ZIP 和联合清单。续作时，如果近期主线运行已保存同一源码、官方清单和打包步骤的产物，则直接采用其 Actions artifact ID。
-3. **`qualify`**（GitHub macOS arm64 与 Windows x64）对同一增强 ZIP 并行执行官方桌面隔离验收。复用证据须对应同一候选 artifact ID、平台和验收输入。通过的证据可跨运行复用，失败诊断单独保存。共用验收脚本或步骤发生变化时，两端重新验收。每份资格证据还记录实际安装的官方安装包 SHA-512。
+2. **`package`**（GitHub macOS arm64）核对冻结源码和实时官方清单，生成 RPC 和双平台安装包，再并行执行源码检查与包含产物测试的完整测试套件。所有检查通过后上传两个安装器、增强 ZIP 和联合清单。续作时，如果近期主线运行已保存同一源码、官方清单和打包步骤的产物，则直接采用其 Actions artifact ID。
+3. **`qualify`**（GitHub macOS arm64 与 Windows x64）对同一增强 ZIP 并行执行官方桌面隔离验收。复用证据须对应同一候选 artifact ID、平台和验收输入。通过的证据可跨运行复用，失败诊断单独保存。共用验收脚本或步骤发生变化时，两端重新验收。每份资格证据还记录实际安装的官方安装包 SHA-512。安装包缓存按操作系统、官方版本与冻结 feed 指纹复用，并在每次资格验收重新校验。macOS 资格运行器从工作流修订的 lockfile 安装 YAML 解析器，Windows 同时安装冻结源码的开发依赖以执行原生启动器和 ACL 回归。
 4. **`publish`**（GitHub Ubuntu）核对冻结源码、候选字节、双端证据与实时官方清单，公开稳定 Release 并逐一下载校验资产及 Latest。发布审计按运行尝试保存为 `release-audit-<attempt>`。
 5. **`sync-cask`**（GitHub Ubuntu）从公开 Latest 回下载验证资产，并基于最新 `origin/main` 更新 Cask、校验 Ruby 语法和回读远端。普通推送遇到主线并发时先回读再重试。此步骤可独立恢复。
 
