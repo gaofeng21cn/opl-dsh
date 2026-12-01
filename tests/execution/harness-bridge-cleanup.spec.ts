@@ -187,6 +187,27 @@ describe('owned bridge cleanup', () => {
     expect(owner.active.has(session.id)).toBe(false)
   })
 
+  it('waits for a closed connection to release its bridge before loading the same session', async () => {
+    const gate = deferred()
+    vi.mocked(startControlBridge).mockResolvedValueOnce(() => gate.promise)
+    const owner = lifecycleOwner()
+    const session = record()
+    await owner.openConnection(session)
+    const old = owner.active.get(session.id)!
+    old.acp.exit()
+    const reconnect = owner.openConnection(session)
+    try {
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(fixture.instances).toHaveLength(1)
+    } finally {
+      gate.resolve()
+      await reconnect
+    }
+    expect(fixture.instances).toHaveLength(2)
+    expect(owner.active.get(session.id)?.acp).not.toBe(old.acp)
+    expect(session.acpSessionId).toBe('same-acp-session')
+  })
+
   it('retains the original cleanup rejection for disconnect and later callers', async () => {
     const gate = deferred()
     const cleanup = vi.fn(() => gate.promise)

@@ -1789,10 +1789,13 @@ export class HarnessService {
     ])
     const existing = this.active.get(record.id)
     if (provisional && existing?.turn) throw Error('此会话仍在执行')
-    if (existing && (record.harnessRef === 'dsh' || (existing.acp && !existing.acp.closed))) {
+    if (existing) {
       if (
         !provisional &&
-        (record.harnessRef === 'dsh' || existing.launchSettings === launchSettings || existing.turn)
+        (record.harnessRef === 'dsh' ||
+          (existing.acp &&
+            !existing.acp.closed &&
+            (existing.launchSettings === launchSettings || existing.turn)))
       )
         return
       // Finish the running turn on its original connection. Idle connections load

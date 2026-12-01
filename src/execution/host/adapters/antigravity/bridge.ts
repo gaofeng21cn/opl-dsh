@@ -234,6 +234,7 @@ export async function runAntigravityBridge(options: AntigravityBridgeOptions = {
         const { turn, failure } = fatal
         failureReply(turn.id, upstreamCode(failure), {
           oplTurnSettled: true,
+          oplConnectionClosed: true,
           terminalState: 'failed',
           errorName:
             failure.kind === 'policy'
@@ -245,7 +246,10 @@ export async function runAntigravityBridge(options: AntigravityBridgeOptions = {
         })
         pending.delete(turn.id)
       } else if (active?.cancelled) {
-        send({ id: active.id, result: { stopReason: 'cancelled' } })
+        send({
+          id: active.id,
+          result: { stopReason: 'cancelled', _meta: { oplConnectionClosed: true } },
+        })
         pending.delete(active.id)
       }
       for (const id of pending.keys())
@@ -253,6 +257,7 @@ export async function runAntigravityBridge(options: AntigravityBridgeOptions = {
           terminalState: 'failed',
           errorName: 'processExited',
           oplTurnSettled: true,
+          oplConnectionClosed: true,
         })
       pending.clear()
       active = undefined
