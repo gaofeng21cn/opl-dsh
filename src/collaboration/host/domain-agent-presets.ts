@@ -68,6 +68,38 @@ const validSkillId = (value: unknown): string => {
   throw Error('OPL 智能体或 Skill 标识无效')
 }
 
+function legacySkillsDirectory(
+  entry: Record<string, unknown>,
+  packageInstallPath: unknown,
+): string {
+  const carrier = object(object(entry.configured_carrier).carrier)
+  const installedIdentity = text(object(entry.installed_carrier_readback).identity)
+  const acceptedPluginIds = new Set([text(carrier.plugin_id), installedIdentity].filter(Boolean))
+  const observed = records(carrier.observed_sources).find(
+    (row) => row.enabled === true && acceptedPluginIds.has(text(row.plugin_id)),
+  )
+  const observedPath = text(observed?.plugin_source_path)
+  if (isAbsolute(observedPath)) return join(observedPath, 'skills')
+
+  const activeInstallationId = text(entry.active_installation_id)
+  const installation = records(entry.installations).find(
+    (row) =>
+      installedIdentity.length > 0 &&
+      activeInstallationId === `carrier:${installedIdentity}` &&
+      text(entry.active_installation_status) === 'active' &&
+      text(row.installation_id) === activeInstallationId &&
+      text(row.manager) === 'codex_plugin_manager' &&
+      text(row.mode) === 'installed' &&
+      row.active === true &&
+      row.entrypoint_verified === true,
+  )
+  const installedPath = text(installation?.location)
+  if (isAbsolute(installedPath)) return join(installedPath, 'skills')
+
+  const root = text(entry.install_path) || text(entry.physical_path) || text(packageInstallPath)
+  return isAbsolute(root) ? join(root, 'skills') : ''
+}
+
 /** Read only launch-ready, explicitly visible standard Agents from the canonical App projection. */
 export function parseDomainAgentProjection(
   input: unknown,
@@ -76,6 +108,8 @@ export function parseDomainAgentProjection(
   const projection = object(object(input).app_state?.agent_packages ?? object(input).agent_packages)
   const directory = object(projection.directory)
   const statusIndex = object(projection.status_index)
+  const hasVerifiedSkillDirectory =
+    object(installedPackages).codex_skill_directory_supported === true
   const rawPackages =
     installedPackages !== undefined
       ? Array.isArray(installedPackages)
@@ -111,44 +145,22 @@ export function parseDomainAgentProjection(
       operationalReady !== true
     )
       continue
-    const configuredCarrier = object(entry.configured_carrier)
-    const carrier = object(configuredCarrier.carrier)
-    const installedReadback = object(entry.installed_carrier_readback)
-    const acceptedPluginIds = new Set(
-      [text(carrier.plugin_id), text(installedReadback.identity)].filter(Boolean),
+    const skillsDirectory = hasVerifiedSkillDirectory
+      ? text(pkg?.codex_skill_directory)
+      : legacySkillsDirectory(entry, pkg?.install_path)
+    if (!isAbsolute(skillsDirectory)) continue
+    if (
+      hasVerifiedSkillDirectory &&
+      (pkg?.enabled !== true ||
+        !text(pkg.version) ||
+        pkg.version !== entry.installed_version ||
+        object(entry.dependency_readiness).status !== 'ready')
     )
-    const observed = records(carrier.observed_sources).find(
-      (row) => row.enabled === true && acceptedPluginIds.has(text(row.plugin_id)),
-    )
-    let pluginSourcePath = text(observed?.plugin_source_path)
-    if (!observed || !isAbsolute(pluginSourcePath)) {
-      // Current App projections keep the physical carrier in the active native
-      // installation instead of repeating configured_carrier on the directory row.
-      const installedIdentity = text(installedReadback.identity)
-      const activeInstallationId = text(entry.active_installation_id)
-      const installation = records(entry.installations).find(
-        (row) =>
-          installedIdentity.length > 0 &&
-          activeInstallationId === `carrier:${installedIdentity}` &&
-          text(entry.active_installation_status) === 'active' &&
-          text(row.installation_id) === activeInstallationId &&
-          text(row.manager) === 'codex_plugin_manager' &&
-          text(row.mode) === 'installed' &&
-          row.active === true &&
-          row.entrypoint_verified === true,
-      )
-      pluginSourcePath = text(installation?.location)
-    }
-    if (!isAbsolute(pluginSourcePath)) {
-      const candidate =
-        text(entry.install_path) || text(entry.physical_path) || (pkg ? text(pkg.install_path) : '')
-      if (isAbsolute(candidate)) {
-        pluginSourcePath = candidate
-      }
-    }
-    if (!isAbsolute(pluginSourcePath)) continue
+      continue
     const preferences = new Map(
-      records(status.home_shortcut_preferences).map((row) => [text(row.shortcut_id), row] as const),
+      records(entry.home_shortcut_preferences ?? status.home_shortcut_preferences).map(
+        (row) => [text(row.shortcut_id), row] as const,
+      ),
     )
     for (const shortcut of records(entry.home_shortcuts)) {
       const shortcutId = text(shortcut.shortcut_id)
@@ -166,14 +178,16 @@ export function parseDomainAgentProjection(
         continue
       try {
         const rawSkills = strings(object(entry.capability_metadata).required_skill_ids)
-        const v2Skills =
-          rawSkills.length > 0
+        const skillIds =
+          hasVerifiedSkillDirectory || rawSkills.length > 0
             ? rawSkills
             : records(object(pkg?.provides).skills).map((skill) => skill.id ?? skill.name)
         const requiredSkillIds = [
-          ...new Set(v2Skills.map((item) => validSkillId(item)).filter(Boolean)),
+          ...new Set(skillIds.map((item) => validSkillId(item)).filter(Boolean)),
         ] as string[]
         if (!requiredSkillIds.length) continue
+        if (hasVerifiedSkillDirectory && !requiredSkillIds.includes(validSkillId(visibleEntry)))
+          break
         result.push({
           packageId,
           name: localized(entry.display_name_i18n, text(entry.display_name) || packageId),
@@ -181,7 +195,7 @@ export function parseDomainAgentProjection(
           shortcutId,
           visibleEntry: validId(visibleEntry, VISIBLE_ENTRY_ID),
           requiredSkillIds,
-          skillsDirectory: join(pluginSourcePath, 'skills'),
+          skillsDirectory,
         })
       } catch {
         // A malformed package remains its owner's repair responsibility; do not expose it.
@@ -287,9 +301,13 @@ async function queryDomainAgentsViaOpld(timeoutMs = 5000): Promise<DomainAgentDe
         })
         const [appState, packList] = await Promise.all([
           call('app.state.get', { profile: 'fast' }),
-          call('pack.list', { intent: 'agent', enabled_only: true }),
+          call('pack.list', {
+            intent: 'agent',
+            enabled_only: true,
+            include_codex_skill_directory: true,
+          }),
         ])
-        finish(parseDomainAgentProjection(appState, (packList as any)?.packages ?? packList))
+        finish(parseDomainAgentProjection(appState, packList))
       } catch {
         finish(null)
       }
@@ -317,7 +335,10 @@ export function domainAgentPresetId(packageId: string): string {
 
 /** Build an official preset while leaving Package execution and quality authority with their owners. */
 export function domainAgentPresetDefinition(agent: DomainAgentDefinition): PresetDefinition {
-  const skills = [...new Set([...agent.requiredSkillIds, agent.visibleEntry])]
+  const target = agent.visibleEntry.split(':').at(-1)
+  const skills = agent.requiredSkillIds.includes(target ?? '')
+    ? agent.requiredSkillIds
+    : [...new Set([...agent.requiredSkillIds, agent.visibleEntry])]
   const prefix = [
     `You are ${agent.name}, an OPL standard Agent (package ${agent.packageId}).`,
     agent.description,

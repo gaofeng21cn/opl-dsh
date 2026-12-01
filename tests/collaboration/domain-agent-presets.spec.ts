@@ -125,10 +125,15 @@ describe('OPL domain Agent projection', () => {
     expect(parseDomainAgentProjection(value)).toEqual([])
   })
 
-  it('resolves Framework v2 pack.list install_path and plugin:skill visible entry', () => {
+  it('uses the Framework v2 carrier directory and keeps optional Skills out of the startup prompt', () => {
     const value = projection({
       configured_carrier: null,
-      capability_metadata: {},
+      installed_version: '1.0.0',
+      dependency_readiness: { status: 'ready', missing_package_ids: [] },
+      capability_metadata: {
+        required_skill_ids: ['med-autoscience'],
+        optional_skill_refs: ['specialty'],
+      },
       home_shortcuts: [
         {
           shortcut_id: 'research',
@@ -145,11 +150,15 @@ describe('OPL domain Agent projection', () => {
       {
         package_id: 'mas',
         enabled: true,
-        install_path: carrierDirectory,
-        provides: { skills: [{ id: 'med-autoscience' }] },
+        version: '1.0.0',
+        install_path: resolve('nonconventional-source'),
+        codex_skill_directory: skillsDirectory,
+        provides: { skills: [{ id: 'med-autoscience' }, { id: 'specialty', exposure: 'opt_in' }] },
       },
     ]
-    expect(parseDomainAgentProjection(value, packages)).toEqual([
+    const read = (rows = packages) =>
+      parseDomainAgentProjection(value, { packages: rows, codex_skill_directory_supported: true })
+    expect(read()).toEqual([
       {
         packageId: 'mas',
         name: 'Med Auto Science',
@@ -160,89 +169,119 @@ describe('OPL domain Agent projection', () => {
         skillsDirectory,
       },
     ])
+    const [agent] = read()
+    const persona = domainAgentPresetDefinition(agent!).plugins.find((row) => row.id === 'persona')
+    expect(JSON.stringify(persona)).toContain('tool: med-autoscience.')
+    expect(read([{ ...packages[0]!, version: '2.0.0' }])).toEqual([])
+    expect(read([{ ...packages[0]!, codex_skill_directory: undefined }])).toEqual([])
+    const [entry] = value.app_state.agent_packages.directory.entries
+    entry.home_shortcuts[0].route.codex_visible_entry = 'med-autoscience:specialty'
+    expect(read()).toEqual([])
+    entry.home_shortcuts[0].route.codex_visible_entry = 'med-autoscience:med-autoscience'
+    entry.dependency_readiness.status = 'missing'
+    expect(read()).toEqual([])
   })
 
-  it('reads domain agents over opld handshake + app.state.get + pack.list IPC', async () => {
-    if (process.platform === 'win32') return
-    const stateDir = await mkdtemp('/tmp/opld-dsh-test-')
-    const prevStateDir = process.env.OPL_STATE_DIR
-    cleanups.push(async () => {
-      if (prevStateDir === undefined) delete process.env.OPL_STATE_DIR
-      else process.env.OPL_STATE_DIR = prevStateDir
-      await rm(stateDir, { recursive: true, force: true })
-    })
-    const runDir = join(stateDir, 'run')
-    await mkdir(runDir, { recursive: true })
-    const socketPath = join(runDir, 'opld.sock')
-    const token = 'test-opld-token'
-    const methods: string[] = []
-    const server = createServer((conn) => {
-      let buf = ''
-      conn.on('data', (chunk) => {
-        buf += chunk.toString('utf8')
-        let idx: number
-        while ((idx = buf.indexOf('\n')) >= 0) {
-          const line = buf.slice(0, idx).trim()
-          buf = buf.slice(idx + 1)
-          if (!line) continue
-          const req = JSON.parse(line) as {
-            id: number
-            method: string
-            params?: Record<string, unknown>
-          }
-          methods.push(req.method)
-          if (req.method === 'daemon.handshake') {
-            expect(req.params?.token).toBe(token)
-            conn.write(
-              `${JSON.stringify({ jsonrpc: '2.0', id: req.id, result: { api_version: '2.0' } })}\n`,
-            )
-          } else if (req.method === 'app.state.get') {
-            const v2State = projection({ configured_carrier: null, capability_metadata: {} })
-            v2State.app_state.agent_packages.directory.entries[0].home_shortcuts[0].route.codex_visible_entry =
-              'med-autoscience:med-autoscience'
-            conn.write(`${JSON.stringify({ jsonrpc: '2.0', id: req.id, result: v2State })}\n`)
-          } else if (req.method === 'pack.list') {
-            conn.write(
-              `${JSON.stringify({
-                jsonrpc: '2.0',
-                id: req.id,
-                result: {
-                  packages: [
-                    {
-                      package_id: 'mas',
-                      enabled: true,
-                      install_path: carrierDirectory,
-                      provides: { skills: [{ id: 'med-autoscience' }] },
-                    },
-                  ],
-                },
-              })}\n`,
-            )
-          }
-        }
+  it.each([
+    { name: 'a verified carrier', supported: true, directory: skillsDirectory, registers: true },
+    { name: 'an older daemon', supported: false, directory: undefined, registers: true },
+    { name: 'a missing verified carrier', supported: true, directory: undefined, registers: false },
+  ])(
+    'reads domain agents over opld IPC with $name',
+    async ({ supported, directory, registers }) => {
+      if (process.platform === 'win32') return
+      const stateDir = await mkdtemp('/tmp/opld-dsh-test-')
+      const prevStateDir = process.env.OPL_STATE_DIR
+      cleanups.push(async () => {
+        if (prevStateDir === undefined) delete process.env.OPL_STATE_DIR
+        else process.env.OPL_STATE_DIR = prevStateDir
+        await rm(stateDir, { recursive: true, force: true })
       })
-    })
-    await new Promise<void>((resolveListen) => server.listen(socketPath, resolveListen))
-    cleanups.push(() => new Promise<void>((resolveClose) => server.close(() => resolveClose())))
-    await writeFile(
-      join(runDir, 'opld.session.json'),
-      JSON.stringify({ pid: process.pid, socket_path: socketPath, token }),
-    )
-    process.env.OPL_STATE_DIR = stateDir
-    const agents = await readDomainAgentDefinitions()
-    expect(methods).toEqual(['daemon.handshake', 'app.state.get', 'pack.list'])
-    expect(agents).toEqual([
-      {
-        packageId: 'mas',
-        name: 'Med Auto Science',
-        description: '医学研究与论文工作。',
-        shortcutId: 'research',
-        visibleEntry: 'med-autoscience:med-autoscience',
-        requiredSkillIds: ['med-autoscience'],
-        skillsDirectory,
-      },
-    ])
-  })
+      const runDir = join(stateDir, 'run')
+      await mkdir(runDir, { recursive: true })
+      const socketPath = join(runDir, 'opld.sock')
+      const token = 'test-opld-token'
+      const methods: string[] = []
+      const server = createServer((conn) => {
+        let buf = ''
+        conn.on('data', (chunk) => {
+          buf += chunk.toString('utf8')
+          let idx: number
+          while ((idx = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, idx).trim()
+            buf = buf.slice(idx + 1)
+            if (!line) continue
+            const req = JSON.parse(line) as {
+              id: number
+              method: string
+              params?: Record<string, unknown>
+            }
+            methods.push(req.method)
+            if (req.method === 'daemon.handshake') {
+              expect(req.params?.token).toBe(token)
+              conn.write(
+                `${JSON.stringify({ jsonrpc: '2.0', id: req.id, result: { api_version: '2.0' } })}\n`,
+              )
+            } else if (req.method === 'app.state.get') {
+              const v2State = projection({
+                configured_carrier: null,
+                installed_version: '1.0.0',
+                dependency_readiness: { status: 'ready', missing_package_ids: [] },
+              })
+              v2State.app_state.agent_packages.directory.entries[0].home_shortcuts[0].route.codex_visible_entry =
+                'med-autoscience:med-autoscience'
+              conn.write(`${JSON.stringify({ jsonrpc: '2.0', id: req.id, result: v2State })}\n`)
+            } else if (req.method === 'pack.list') {
+              expect(req.params?.include_codex_skill_directory).toBe(true)
+              conn.write(
+                `${JSON.stringify({
+                  jsonrpc: '2.0',
+                  id: req.id,
+                  result: {
+                    ...(supported && { codex_skill_directory_supported: true }),
+                    packages: [
+                      {
+                        package_id: 'mas',
+                        enabled: true,
+                        version: '1.0.0',
+                        install_path: carrierDirectory,
+                        codex_skill_directory: directory,
+                        provides: { skills: [{ id: 'med-autoscience' }] },
+                      },
+                    ],
+                  },
+                })}\n`,
+              )
+            }
+          }
+        })
+      })
+      await new Promise<void>((resolveListen) => server.listen(socketPath, resolveListen))
+      cleanups.push(() => new Promise<void>((resolveClose) => server.close(() => resolveClose())))
+      await writeFile(
+        join(runDir, 'opld.session.json'),
+        JSON.stringify({ pid: process.pid, socket_path: socketPath, token }),
+      )
+      process.env.OPL_STATE_DIR = stateDir
+      const agents = await readDomainAgentDefinitions()
+      expect(methods).toEqual(['daemon.handshake', 'app.state.get', 'pack.list'])
+      if (!registers) {
+        expect(agents).toEqual([])
+        return
+      }
+      expect(agents).toEqual([
+        {
+          packageId: 'mas',
+          name: 'Med Auto Science',
+          description: '医学研究与论文工作。',
+          shortcutId: 'research',
+          visibleEntry: 'med-autoscience:med-autoscience',
+          requiredSkillIds: ['med-autoscience'],
+          skillsDirectory,
+        },
+      ])
+    },
+  )
 
   it.each([
     ['inactive', { activated: false }],
