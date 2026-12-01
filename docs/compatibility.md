@@ -6,7 +6,7 @@ Linux CI 继续运行 Host / Client 类型检查、构建与全部自动测试�
 
 Linux x64 另有 `installer/install-linux.mjs` 的 CLI/Web 迁移入口。它使用独立自定义 profile、官方插件管理器和本机浏览器，必须通过实际 Host、控制 RPC 与执行组合回读验收；这些结果不属于官方 Electron Desktop 资格，也不能据此宣称 Linux Desktop 已发布。
 
-当前兼容目标是官方 DSH `0.2.3-alpha.3` 的 Node/API cohort；实际 npm 版本以 `package.json` 与锁文件为准，升级依赖前必须通过新版编译和资格检查。官方桌面以两个安装 feed 的实时版本为准；稳定 Release 要求 macOS arm64 与 Windows x64 feed 版本相同，并在同一冻结版本上完成双平台隔离资格验收。官方版本带 `-alpha` 或 `-rc` 时仍属于上游候选阶段。任一平台资格失败或证据缺失都会阻断 Release。截至 2026-12-01，官方 CDN 尚未发布 `0.2.3-alpha.3` macOS arm64 包体（`HTTP 404`）且双端 `nightly` feed 仍返回 `0.2.2-rc.5`，安装器保底基线 `officialAlphaFloor` 暂维持 `0.2.3-alpha.2`；由于 `0.2.3-alpha.2` 桌面缺少 `0.2.3-alpha.3` 的 `ToolStep` 与 `/client` 动态插件导出，基于 `0.2.3-alpha.3` 构建的产物在本机 `0.2.3-alpha.2` 桌面上无法完成就绪加载，待上游发布 `0.2.3-alpha.3+` macOS 桌面包体后需立即补跑隔离桌面验收。
+当前兼容目标是官方 DSH `0.2.3-alpha.3` 的 Node/API cohort；实际 npm 版本以 `package.json` 与锁文件为准，升级依赖前必须通过新版编译和资格检查。官方桌面以两个安装 feed 的实时版本为准；稳定 Release 要求 macOS arm64 与 Windows x64 feed 版本相同，并在同一冻结版本上完成双平台隔离资格验收。官方版本带 `-alpha` 或 `-rc` 时仍属于上游候选阶段。任一平台资格失败或证据缺失都会阻断 Release。截至 2026-12-01，官方 CDN 已发布 `0.2.3-alpha.3` macOS arm64 `.dmg`（macOS `.zip` 仍为 `HTTP 404`）与 Windows x64 `.exe`，双端 `nightly` feed 仍返回 `0.2.2-rc.5`；本仓已将 `officialAlphaFloor` 及安装器保底基线升级至 `0.2.3-alpha.3` 并为 macOS 安装与回收脚本补充 `.dmg` 只读挂载支持（保留既有 `.zip` feed 路径）。本机已完成未修改官方 `0.2.3-alpha.3` macOS arm64 桌面的 `--app` 与 `--download` 两阶段隔离验收（`status: passed`、`Client` 零运行时异常、重启恢复 15 个会话及选中项）；Windows `0.2.3-alpha.3` 安装包已核验字节数与 `SHA-512`，实机资格验收待 Windows / CI runner 执行验证。
 
 Windows 的精确目标凭据继续通过 WinCred 读取。`@napi-rs/keyring@2.1.2` 的 `withTarget` 会在构造时写入空值，不能用于读取已有凭据。
 

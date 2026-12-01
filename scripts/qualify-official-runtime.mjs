@@ -553,7 +553,7 @@ try {
     feed = JSON.parse(compatibilityFeed)
   }
   if (feed && !cli.download) throw Error('Official archive verification requires download mode')
-  const archiveName = feed && officialArchiveName(feed.version)
+  const archiveName = feed && officialArchiveName(feed.version, process.platform, feed.path)
   const archive = archiveName && join(suite, 'cache', archiveName)
   const restored =
     cacheDir && archive ? await restoreOfficialArchive(cacheDir, archive, feed) : false
