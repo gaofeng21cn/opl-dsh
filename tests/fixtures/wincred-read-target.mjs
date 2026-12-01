@@ -14,10 +14,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import {
-  wincredExists,
-  wincredRead,
-} from '../../src/credentials/host/windows-credential-manager.ts'
+import { wincredExists, wincredRead } from '../../src/gateway/host/windows-credential-manager.ts'
 
 const target = process.argv[2]
 

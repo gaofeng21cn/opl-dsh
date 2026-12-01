@@ -1,7 +1,10 @@
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import { createElement, Fragment, useEffect, useMemo, useState } from 'react'
 import type { ComponentType, MouseEvent } from 'react'
-import type { ComposerBarProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {
+  ComposerBarProps,
+  ConversationSlotProps,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {
   WorkspaceBrowserProps,
   WorkspacePickerProps,
@@ -179,7 +182,6 @@ export function installProjectlessUngroupedPlus(
 export function installProjectlessWorkspaceChoice(
   entries: () => readonly StoredEntry[],
   subscribe: (listener: () => void) => () => void,
-  startProjectless: () => void,
   label: () => string,
 ): () => void {
   let current: StoredEntry | undefined
@@ -217,14 +219,7 @@ export function installProjectlessWorkspaceChoice(
       const picker = createElement(component, {
         ...props,
         useWorkspaces,
-        onPick: (id) => {
-          if (id !== '') {
-            props.onPick(id)
-            return
-          }
-          props.onClose()
-          startProjectless()
-        },
+        onPick: props.onPick,
       })
       if (!props.open || !menuAnchor) return picker
       // The official menu is portaled. Its CSS anchor identifies this picker;
@@ -245,6 +240,43 @@ export function installProjectlessWorkspaceChoice(
         ),
       )
     }
+    entry.component = decorated
+    restore = () => {
+      if (entry.component === decorated) entry.component = original
+    }
+  }
+  const off = subscribe(reconcile)
+  reconcile()
+  return () => {
+    off()
+    restore()
+  }
+}
+
+/** Route the projectless picker through the resident content's pending-selection state. */
+export function installProjectlessContent(
+  entries: () => readonly StoredEntry[],
+  subscribe: (listener: () => void) => () => void,
+  openProjectless: (
+    beforeOpen?: (id: import('@deepseek-ai/dsh-session/types').SessionId) => void,
+  ) => Promise<void>,
+): () => void {
+  let current: StoredEntry | undefined
+  let restore = () => {}
+  const reconcile = () => {
+    const entry = entries()[0]
+    if (entry === current) return
+    restore()
+    current = entry
+    if (!entry) return
+    const original = entry.component
+    const component = original as ComponentType<ConversationSlotProps>
+    const decorated = (props: ConversationSlotProps) =>
+      createElement(component, {
+        ...props,
+        openWorkspace: (id, beforeOpen) =>
+          id === '' ? openProjectless(beforeOpen) : props.openWorkspace(id, beforeOpen),
+      })
     entry.component = decorated
     restore = () => {
       if (entry.component === decorated) entry.component = original

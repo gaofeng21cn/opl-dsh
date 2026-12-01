@@ -728,7 +728,7 @@ export class HarnessService {
 
   /** Reserve one ordinary Session identity and its projectless working directory. */
   async createProjectlessSession(): Promise<{ sessionId: string; cwd: string }> {
-    await this.ready
+    if (this.disposed) throw Error('组合服务已关闭')
     const sessionId = asSessionId(`session-${randomUUID()}`)
     const cwd = projectlessSessionCwd(this.directory, sessionId)
     return { sessionId, cwd }
@@ -3209,7 +3209,6 @@ export class HarnessService {
 
   /** Record native defaults and CLI-owned effort omission before the Agent prepares its first step. */
   async prepareConversationModel(agent: Agent, signal?: AbortSignal): Promise<void> {
-    await Promise.all([this.selectionsReady, this.recordsReady])
     signal?.throwIfAborted()
     const current = agent.model.current()
     if (!current) return
@@ -3218,9 +3217,26 @@ export class HarnessService {
     // background default save cannot change this creation. select is a no-op
     // when the same selection is already recorded on this Session.
     agent.model.select(current)
+    await this.selectionsReady
     const binding = this.selections[agent.session.id]
-    const catalog = await this.executionCatalog()
-    const definition = this.combinationFor(agent.session.id, catalog, current)
+    // Creating an input surface must not wait for every provider's live directory
+    // or unrelated external history. Request admission owns those checks.
+    const catalog = await this.catalogStore.get()
+    this.knownHarnesses = catalog.harnesses
+    const definition =
+      this.combinationFor(agent.session.id, catalog, current) ??
+      (!binding &&
+      !catalog.combinations.some((item) => modelRefKey(item.modelRef) === modelRefKey(current))
+        ? {
+            id: '',
+            name: '',
+            modelRef: current,
+            harnessRef: defaultHarness(current),
+            permissionPolicy: 'workspace' as const,
+            isDefault: true,
+            enabled: true,
+          }
+        : undefined)
     const selected = await this.normalizeConversationSelection(current, definition, signal)
     signal?.throwIfAborted()
     if (this.disposed) throw Error('组合服务已关闭')
