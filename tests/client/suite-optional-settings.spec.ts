@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   remotes: {} as Record<string, unknown>,
 }))
 vi.mock('../../src/shared/client/mount-remotes.ts', () => ({ mountRemotes: async () => {} }))
+vi.mock('../../src/shared/client/settings-icons.tsx', () => ({ installSettingsIcons: () => {} }))
 vi.mock('../../src/shared/client/remote-call.ts', () => ({
   optionalRemote: (_ctx: unknown, name: string) => state.remotes[name],
   remoteCall: (target: unknown) => target,

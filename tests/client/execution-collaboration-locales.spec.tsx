@@ -283,7 +283,7 @@ describe('Execution & collaboration settings locales', () => {
     expect(renderedText).toContain('Clear all')
     expect(renderedText).toContain('Executable path')
     expect(renderedText).toContain('Save proxy')
-    expect(renderedText).toContain('Wait & timeout limits')
+    expect(renderedText).toContain('Turn timeouts & queue limits')
     expect(renderedText).toContain('In-app collaboration')
     expect(renderedText).toContain('Codex task delegation')
     expect(renderedText).toContain('Role default combinations')

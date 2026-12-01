@@ -11,6 +11,7 @@ import { OplGatewaySection, type OplGatewaySectionInjected } from './OplGatewayS
 import { en, zh, type OplGatewayLocaleKey } from './locales.ts'
 import { remoteCall, optionalRemote } from '../../shared/client/remote-call.ts'
 import settingsCss from '../../shared/client/SettingsSection.module.css'
+import css from './GatewaySettings.module.css'
 export type { OplGatewaySectionInjected, OplGatewaySectionProps } from './OplGatewaySection.tsx'
 export type { OplGatewayLocaleKey } from './locales.ts'
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -26,13 +27,16 @@ function OplGatewayModelsFooter({
   openGateway,
 }: PropsLocale<'settings.oplGateway'> & { openGateway?: () => void }) {
   return (
-    <div className={settingsCss.modelsFooterCard} data-opl-panel="gateway-models-footer">
-      <div className={settingsCss.identity}>
+    <div
+      className={`${settingsCss.modelsFooterCard} ${css.modelsFooter}`}
+      data-opl-panel="gateway-models-footer"
+    >
+      <div className={`${settingsCss.identity} ${css.modelsFooterText}`}>
         <strong>{t('modelsFooterTitle')}</strong>
         <p className={settingsCss.muted}>{t('modelsFooterHint')}</p>
       </div>
       {openGateway && (
-        <Button variant="outline" onClick={openGateway}>
+        <Button variant="outline" className={css.modelsFooterButton} onClick={openGateway}>
           {t('openGateway')}
         </Button>
       )}
