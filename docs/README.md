@@ -26,6 +26,7 @@
 
 | 文档 | 职责 |
 | --- | --- |
+| [Agent 中台定位与桌面工作流继承](agent-platform-positioning.md) | OPL DSH 作为本地 Agent 中台的定位、模型与工作流解耦原则、分阶段路线与 Antigravity 阶段一改造契约（`AGENTS.md` 引用） |
 | [模型、Harness 与组合架构](model-harness-architecture.md) | [外部 Harness 的本机工作环境](model-harness-architecture.md#外部-harness-的本机工作环境)、模型与 Gateway 分组、断流恢复、OFM 接入、执行组合与 UI 导航架构 |
 | [外部 Harness 适配准备](harness-adaptation.md) | 显式来源注册、OFM 渠道与执行器适配表、Windows Git Bash/ACL 权限边界、通用执行保护 |
 | [官方 DSH 能力复用检查](dsh-reuse-audit.md) | 官方 DSH 能力复用检查与迁回条件表（`AGENTS.md` 引用） |

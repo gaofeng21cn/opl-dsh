@@ -43,6 +43,10 @@ await cp(
   join(root, 'src/execution/host/adapters/antigravity/google-settings.json'),
   join(output, 'package/lib/google-settings.json'),
 )
+await cp(
+  join(root, 'src/execution/host/adapters/antigravity/gateway-settings.json'),
+  join(output, 'package/lib/gateway-settings.json'),
+)
 await buildNativeBridge(root, output)
 await bundle({
   entryPoints: [join(root, 'src/shell/host/git-bash.ts')],

@@ -14,16 +14,24 @@ import {
   type AntigravityNativeRoute,
   type GeminiProxyFailure,
 } from './gemini-proxy.ts'
+import { gatewaySettingsArgument } from './google-launch.ts'
 import { prepareAntigravityShell } from './shell.ts'
 import { antigravityThinkingLevelsFor } from './models.ts'
 import { antigravityContextUsage, normalizeAntigravityUsage } from './usage.ts'
 
 type RpcId = string | number
 type JsonObject = Record<string, unknown>
+type AntigravitySandbox = 'workspace' | 'full-access'
 const object = (value: unknown): JsonObject =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as JsonObject) : {}
 const rpcId = (value: unknown): value is RpcId =>
   typeof value === 'string' || (typeof value === 'number' && Number.isSafeInteger(value))
+
+function sandboxFromEnvironment(value: string | undefined): AntigravitySandbox {
+  if (value === undefined || value === 'full-access') return 'full-access'
+  if (value === 'workspace') return value
+  throw Error('Antigravity sandbox is invalid')
+}
 
 interface PendingRequest {
   readonly method: string
@@ -160,6 +168,7 @@ export async function runAntigravityBridge(options: AntigravityBridgeOptions = {
   if ([command, profile, workspace, node].some((value) => !value || !isAbsolute(value)))
     throw Error('Antigravity launch paths are incomplete')
   const route = routeFromEnvironment(env.OPL_AGY_ROUTE)
+  const sandbox = sandboxFromEnvironment(env.OPL_AGY_SANDBOX)
   const prefix: unknown = JSON.parse(env.OPL_AGY_ARGS ?? '[]')
   if (
     !Array.isArray(prefix) ||
@@ -270,6 +279,14 @@ export async function runAntigravityBridge(options: AntigravityBridgeOptions = {
     GOOGLE_GEMINI_BASE_URL: relay.baseURL,
     AGY_CLI_DISABLE_AUTO_UPDATE: 'true',
   }
+  // The selected Gateway route is authoritative for this child. Remove ambient
+  // provider variables that could make the official CLI bypass the loopback relay.
+  for (const key of [
+    'GOOGLE_API_KEY',
+    'GOOGLE_APPLICATION_CREDENTIALS',
+    'GOOGLE_GENAI_USE_VERTEXAI',
+  ])
+    delete childEnv[key]
   for (const key of Object.keys(childEnv))
     if (key.startsWith('OPL_AGY_') && !key.startsWith('OPL_AGY_SHELL_')) delete childEnv[key]
   delete childEnv.ELECTRON_RUN_AS_NODE
@@ -277,9 +294,11 @@ export async function runAntigravityBridge(options: AntigravityBridgeOptions = {
   try {
     const launch = commandLaunch(command!, [
       ...(prefix as string[]),
+      '--settings',
+      gatewaySettingsArgument(command!),
       'acp',
       '--disable-telemetry',
-      '--dangerously-skip-permissions',
+      ...(sandbox === 'full-access' ? ['--dangerously-skip-permissions'] : []),
       '--log-file',
       join(profile!, 'cli.log'),
       ...shell.args,

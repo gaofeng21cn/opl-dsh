@@ -4,6 +4,8 @@ export function systemEnvironment(): NodeJS.ProcessEnv {
   for (const name of [
     'PATH',
     'HOME',
+    // Antigravity uses this optional override for the same user profile as its desktop app.
+    'GEMINI_CLI_HOME',
     'USERPROFILE',
     'APPDATA',
     'LOCALAPPDATA',

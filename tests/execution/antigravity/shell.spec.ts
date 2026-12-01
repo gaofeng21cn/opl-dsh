@@ -94,6 +94,27 @@ describe('Antigravity shell argument literals', () => {
     expect(() => antigravityPowerShellLiteral('C:/a\n; exit 0')).toThrow()
     expect(() => antigravityBashScriptPath('C:/a\0.sh')).toThrow()
   })
+
+  it.runIf(process.platform !== 'win32')(
+    'keeps the user Antigravity environment on native POSIX launches',
+    async () => {
+      const root = await directory()
+      const profile = join(root, 'profile')
+      const binding = await prepareAntigravityShell({
+        profile,
+        workspace: join(root, 'workspace'),
+        node: process.execPath,
+        hookPath: join(root, 'shell-hook.mjs'),
+        env: environment(),
+        platform: 'darwin',
+      })
+      bindings.push(binding)
+      expect(binding.env.GEMINI_CLI_HOME).toBeUndefined()
+      expect(binding.env.USERPROFILE).toBeUndefined()
+      expect(binding.env.AGY_CLI_DISABLE_AUTO_UPDATE).toBe('true')
+      expect(existsSync(join(profile, '.gemini'))).toBe(false)
+    },
+  )
 })
 
 // The feature forwards an official Windows PowerShell tool into Git for Windows.

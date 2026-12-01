@@ -328,14 +328,16 @@ describe('Antigravity launch and result handling', () => {
     })
     expect(launch.env.OPL_AGY_PROFILE).toContain('antigravity')
     expect(launch.env.OPL_AGY_WORKSPACE).toBe(record().cwd)
+    expect(launch.env.OPL_AGY_SANDBOX).toBe('full-access')
     expect(launch.promptImageSupport).toBe(true)
   })
 
-  it('rejects restricted permission before resolving a key or program', async () => {
+  it('accepts workspace permission and passes the restriction to the bridge', async () => {
     const { resolve, started } = prepare(record({ sandbox: 'workspace' }))
-    await expect(started).rejects.toThrow(/只支持完全权限/)
-    expect(resolve).not.toHaveBeenCalled()
-    expect(launchMocks.executablePath).not.toHaveBeenCalled()
+    const launch = await started
+    expect(resolve).toHaveBeenCalledOnce()
+    expect(launchMocks.executablePath).toHaveBeenCalledOnce()
+    expect(launch.env.OPL_AGY_SANDBOX).toBe('workspace')
   })
 
   it('does not accept a resolver that substitutes a model', async () => {

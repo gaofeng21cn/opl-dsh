@@ -33,7 +33,7 @@
 ### Gateway Gemini 路线边界
 
 - **现行模型集合**：`GATEWAY_ANTIGRAVITY_GEMINI_MODELS` 包含 `gemini-4-neon`、`gemini-4-carbon`、`gemini-4-hydrogen`、`gemini-4-argon` 和 `gemini-3.8-flash`（`gemini-3.1-pro` 已从现行集合退役，仅保留旧配置迁移识别）。
-- **Antigravity CLI（默认官配）**：使用 Gateway 原生 Gemini 端点与该组凭据，无需 Google 账号登录；新建与恢复固定模型及推理档位（Carbon/Argon/3.8 Flash 支持 `low`/`medium`/`high`，Neon 和 Hydrogen 另支持 `xhigh`，未指定时默认 `high`）。支持来源声明的图片输入；Windows 通过独占 profile Hook 使用 Git Bash；仅支持完全访问；仅支持首条消息编辑重开。
+- **Antigravity CLI（默认官配）**：使用 Gateway 原生 Gemini 端点与该组凭据，无需 Google 账号登录；新建与恢复固定模型及推理档位（Carbon/Argon/3.8 Flash 支持 `low`/`medium`/`high`，Neon 和 Hydrogen 另支持 `xhigh`，未指定时默认 `high`）。支持来源声明的图片输入；macOS/Linux 复用官方用户配置，Windows 通过独占 profile Hook 使用 Git Bash；Gateway 路线支持 `workspace` 与 `full-access`，前者把官方 ACP 审批带回 DSH，后者使用显式完全权限；真实桌面工作流对照仍按[阶段一验收标准](agent-platform-positioning.md#62-阶段一验收标准)执行。
 - **OpenCode / Pi（可选备选）**：OpenCode 适配以上五项 Gateway Gemini 模型作为备选组合（中途编辑可选 OpenCode）；Pi 适配 `gemini-4-neon`、`gemini-4-carbon` 和 `gemini-4-hydrogen`（文本输入与完全访问）。Antigravity 失败不自动转发到 OpenCode；自定义 Chat 地址不推断原生 Gemini 地址。
 
 ### 渠道错误、编辑与计量边界

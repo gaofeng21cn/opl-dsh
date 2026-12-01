@@ -107,10 +107,24 @@ export async function prepareAntigravityShell(
   const env = { ...(options.env ?? {}) }
   for (const key of ['PATHEXT', 'ComSpec', 'SystemRoot', 'WINDIR'])
     if (env[key] === undefined && process.env[key] !== undefined) env[key] = process.env[key]
+  await realDirectory(profile)
+  if (platform !== 'win32') {
+    // Git Bash is a Windows adaptation. Native POSIX tools retain the user's actual
+    // Antigravity environment so its desktop rules, Skills, MCP and Hooks remain visible.
+    return {
+      env: { ...env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
+      args: [],
+      verify: async () => {},
+      invalidateInvocation: async () => {},
+      verifyInvocation: async () => {},
+      executions: async () => [],
+      dispose: async () => {},
+    }
+  }
   const config = join(profile, '.gemini', 'config')
   const cli = join(profile, '.gemini', 'antigravity-cli')
   const temp = join(profile, 'tmp')
-  for (const directory of [profile, config, cli, temp]) await realDirectory(directory)
+  for (const directory of [config, cli, temp]) await realDirectory(directory)
   const settingsFile = join(cli, 'settings.json')
   const settings = JSON.stringify({ modelProvider: 'gemini' })
   await writeFile(settingsFile, settings, { encoding: 'utf8', mode: 0o600 })
@@ -126,20 +140,6 @@ export async function prepareAntigravityShell(
   }
   for (const directory of [profileEnv.APPDATA!, profileEnv.LOCALAPPDATA!])
     await realDirectory(directory)
-  if (platform !== 'win32') {
-    // Git Bash is a Windows adaptation. Native POSIX tools retain their own interpreter.
-    return {
-      env: profileEnv,
-      args: [],
-      verify: async () => {
-        if ((await readFile(settingsFile, 'utf8')) !== settings) throw failure()
-      },
-      invalidateInvocation: async () => {},
-      verifyInvocation: async () => {},
-      executions: async () => [],
-      dispose: async () => {},
-    }
-  }
   const bash = options.bash ?? resolveNativeGitBash({ env })
   if (!bash) throw failure()
   await verifyAntigravityGitBash(bash, profileEnv)

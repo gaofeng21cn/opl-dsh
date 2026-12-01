@@ -93,7 +93,7 @@ export const antigravityAdapter: HarnessAdapter = {
     authentication: 'api-source',
     protocols: ['gemini-native'],
     customEndpoint: true,
-    permissions: ['full-access'],
+    permissions: ['workspace', 'full-access'],
     sessionLoad: true,
     cancel: true,
     reasoning: 'cli-advertised',
@@ -127,9 +127,9 @@ export const antigravityAdapter: HarnessAdapter = {
     }
   },
   async prepare(_ctx, record, options) {
-    if (record.sandbox !== 'full-access')
+    if (record.sandbox !== 'workspace' && record.sandbox !== 'full-access')
       throw new HarnessConfigurationError(
-        '当前 Antigravity 组合只支持完全权限，未启动 CLI；工作目录不代表沙箱隔离。',
+        '当前 Antigravity 组合不支持只读权限，未启动 CLI；工作目录不代表沙箱隔离。',
       )
     if (record.externalAutoReview)
       throw new HarnessConfigurationError('当前 Antigravity 组合不支持 Auto Review，未启动 CLI。')
@@ -174,6 +174,7 @@ export const antigravityAdapter: HarnessAdapter = {
         OPL_AGY_PROFILE: profile,
         OPL_AGY_WORKSPACE: record.cwd,
         OPL_AGY_NODE: process.execPath,
+        OPL_AGY_SANDBOX: record.sandbox,
         ...(bash ? { OPL_AGY_GIT_BASH: bash } : {}),
       },
     }
@@ -272,6 +273,7 @@ export const antigravityGoogleAdapter: HarnessAdapter = {
     authentication: 'official-account',
     protocols: [],
     customEndpoint: false,
+    permissions: ['full-access'],
     reasoning: 'model-declared',
   },
   matches(ref) {

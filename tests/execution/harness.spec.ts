@@ -2446,7 +2446,7 @@ describe('native conversation combinations', () => {
             modelRef: { provider: 'opl-gateway', model: `gemini::${model}` },
             harnessRefs: expect.arrayContaining(['antigravity', 'opencode']),
             permissionPolicies: expect.objectContaining({
-              antigravity: ['full-access'],
+              antigravity: ['workspace', 'full-access'],
               opencode: ['full-access'],
             }),
           }),

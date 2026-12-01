@@ -1,0 +1,90 @@
+# OPL DSH Agent 中台定位与桌面工作流继承
+
+Owner: `opl-dsh`
+State: `active`
+Updated: `2026-12-01`
+
+本文是 OPL DSH 产品定位、架构解耦原则与分阶段演进路线的唯一真相归口（SSOT），用于指导后续 Antigravity、Codex、Claude Code 等外部官方 Harness 的接入改造与验收。
+
+> 说明：本文区分**当前已实现基线**与**目标演进路线**。对外用户文档（如 `README.zh-CN.md`）仅描述已落地并实测验证的行为；阶段性改造完成后再同步更新用户文档。
+
+## 1. 核心产品定位
+
+OPL DSH 在保持**官方 DeepSeek Harness 轻量化增强套件**工程形态的前提下，产品定位明确升级为：**以 OPL Gateway 为统一模型底座、能够等价平替各官方桌面 Agent 的本地 Agent 中台。**
+
+用户选择在 OPL DSH 而不是各家官方桌面版（如 Antigravity Desktop、Codex Desktop）中运行任务，核心动因是两点：
+
+1. **统一模型供给**：通过 **OPL Gateway** 统一管理模型渠道、分组权限与计费出口，无需受限于单一厂商官方账号。
+2. **统一交互与协作工作台**：在同一个桌面入口中打开项目、调用不同模型与对应官方执行引擎、完成跨 Harness 协作，而不需要在多个官方桌面 App 之间来回切换。
+
+要让这一中台定位真正成立，OPL DSH 必须兑现一项核心体验承诺：**用户在各官方桌面配好的工作流，切到 OPL DSH 后照常工作，体验等价，绝不要求用户在 DSH 里重配一套。**
+
+## 2. 四条核心架构原则
+
+1. **模型供给与工作流彻底解耦**
+   - **模型来源归 OPL Gateway（或用户选定的模型来源）**：切换付费渠道或模型分组时，只替换本次会话的模型、端点与凭据，绝不连带替换、隔离或屏蔽原有工作流配置。
+   - **工作流能力归所选官方 Harness 自治**：选择 Antigravity 即加载用户的 Antigravity 配置，选择 Codex 即加载用户的 Codex 配置。
+2. **配置“只配一次，各配各的”**
+   - 不同 Harness 的规则文件、Skill 体系、MCP 配置、插件与 Hook 模型天然不同，OPL DSH **绝不另建一套大一统配置层**，也不向所有 Harness 强行注入同一套通用配置。
+   - 用户在 Antigravity Desktop 新增一条 `GEMINI.md` 规则或停用一个 MCP，下一次在 OPL DSH 新开 Antigravity 会话时应自然跟随生效；Codex 等其他 Harness 同理。
+3. **交互与审批体验等价**
+   - OPL DSH 不只是“转发 CLI 输出”，还要完整承接官方 Harness 的工具审批回调（如 ACP `session/request_permission`），把桌面端本应向用户确认的操作带回 DSH 原生审批弹窗，而非一律静默放行。
+4. **透明展示，零重复维护**
+   - DSH 设置页仅透明展示当前命中的官方程序路径、版本、配置来源及已知能力差异，不要求用户在 DSH 中维护第二份规则、Skill 或 MCP 清单。
+
+## 3. 与既有仓库红线的对齐
+
+升级为 Agent 中台不改变 [AGENTS.md](../AGENTS.md) 与 [OPL Flow 控制塔与桌面底部体验约定](opl-flow-workbench-integration.md) 确立的轻量化工程边界：
+
+- **官方能力优先，不自造第二套 Agent 循环**：会话引擎与工具执行继续由官方 DeepSeek Harness 及本机官方 Harness 运行时负责，OPL 只补足模型供给注入、组合调度、审批桥接与跨 Harness 协作的差额。
+- **不强依赖 `opld`，外部生态保持只读薄壳**：OPL Flow 总控看板与 Framework 领域智能体预设继续保持未安装即零存在感、已安装仅只读消费，不越界接管 OPL Studio（`opl-host-core`）或 `opl-framework-bridge` 的控制面职责。
+
+## 4. 当前已实现基线与差距（2026-12-01 核查）
+
+| DSH 组合路线 | 当前实际实现 | 与等价桌面体验的核心差距 |
+| --- | --- | --- |
+| **OPL Gateway + Gemini + Antigravity** | 启动本机官方 `agy acp`，经 [gemini-proxy.ts](../src/execution/host/adapters/antigravity/gemini-proxy.ts) 回环代理接入 OPL Gateway；macOS/Linux 通过一次性 `--settings {"modelProvider":"gemini"}` 选择 Gateway 模式，并保留用户实际的 `GEMINI_CLI_HOME`、`HOME`、项目目录和官方配置；`workspace` 档位不传 `--dangerously-skip-permissions`，`full-access` 档位才传。Windows 继续使用套件自有 profile 和 Git Bash Hook。 | 代码路径和 ACP 审批回调已有单元与桥接测试；个人规则、项目规则、Skill、MCP、Hook、桌面并发与 `session/load` 的真实桌面等价性仍需在本机官方运行时中验收。 |
+| **Google 账号 + Antigravity** | 直接启动 `agy acp`，通过 [google-launch.ts](../src/execution/host/adapters/antigravity/google-launch.ts) 传入 `--settings '{"modelProvider":""}'` 保留用户主目录，复用官方 CLI 登录。 | 适配器同样仅接受 `full-access` 并硬编码 `--dangerously-skip-permissions`，审批行为与桌面端不一致；且非核心优先路线（用户优先需要走 OPL Gateway）。 |
+| **GPT + Codex** | 启动官方 `codex app-server`，将 `CODEX_HOME` 指向 DSH 为会话创建的隔离目录，并由适配器附加模型来源、权限与 MCP 参数。 | 隔离目录无法保证继承用户个人 Codex 配置中的规则、MCP 列表与项目信任状态；独立 CLI 与 Codex Desktop 随附运行时版本也可能存在差异。 |
+
+## 5. 分阶段演进路线
+
+| 阶段 | 核心目标 | 范围与验收重点 |
+| --- | --- | --- |
+| **阶段一（当前起点）** | 打通 **OPL Gateway + Gemini + Antigravity Harness** | **明确以 OPL Gateway 路线为起点**（不以 Google 账号路线为起点）。代码层已完成 `--settings` 单次注入、macOS/Linux 原生配置继承、Gateway 冲突凭据清理、`workspace` 审批透传和 `CommandLine` 预览兼容；仍须全程仅凭 OPL Gateway 凭据完成真实桌面对照验收。 |
+| **阶段二（横向复制）** | 推广至 **Codex**、**Claude Code** 等其他桌面 / CLI Agent | 沿用“OPL Gateway 提供模型 + 所选 Harness 自治工作流”原则。Codex 优先验证桌面随附官方运行时与 `codex app-server proxy`，由 Codex 自主解析个人配置、项目配置与信任状态；Claude Code 解除 `CLAUDE_CONFIG_DIR` 隔离并按官方接口接入。 |
+| **阶段三（深度互通）** | 与官方桌面版实现**双向会话接续** | 在“DSH 新开任务获得等价工作流”之外，验证官方接口的桌面会话发现、按原会话 ID 恢复、历史连续，以及一端执行中由另一端接手的协同机制。 |
+
+## 6. 阶段一具体改造契约（OPL Gateway + Antigravity）
+
+### 6.1 改造项
+
+1. **以 `--settings` 单次注入替代 `GEMINI_CLI_HOME` 覆写**
+   - 复用 [google-launch.ts](../src/execution/host/adapters/antigravity/google-launch.ts) 已验证的 `--settings` 机制，为 Gateway 路线提供 `{"modelProvider":"gemini"}` 单次覆盖（Windows 批处理入口传静态 JSON 文件路径 `gateway-settings.json`）。
+   - [shell.ts](../src/execution/host/adapters/antigravity/shell.ts) 在 macOS / Linux（非 `win32`）下停止覆写 `GEMINI_CLI_HOME`、`USERPROFILE`、`APPDATA`、`LOCALAPPDATA`、`TEMP`、`TMP`，保留用户原生环境；原有 `profile` 目录仅用于存放 DSH 侧的 `--log-file`。
+   - Windows（`win32`）暂保留现有 Git Bash Hook 隔离路径，待实测验证 `agy --settings` 是否支持无侵入追加 Hook 后再统一收敛，避免破坏 Windows Git Bash 接线。
+   - [bridge.ts](../src/execution/host/adapters/antigravity/bridge.ts) 继续通过 [gemini-proxy.ts](../src/execution/host/adapters/antigravity/gemini-proxy.ts) 注入临时回环 `GEMINI_API_KEY` 与 `GOOGLE_GEMINI_BASE_URL`，并清理子进程环境中可能旁路回环代理的外部冲突 Key 变量。
+2. **放开 `workspace` 权限档位并按档位控制跳过权限参数**
+   - [antigravity.ts](../src/execution/host/adapters/antigravity/antigravity.ts) 将 `capabilities.permissions` 从 `['full-access']` 扩展为 `['workspace', 'full-access']`，并在 `prepare()` 中通过环境变量（如 `OPL_AGY_SANDBOX`）把会话权限档位传给 `bridge.ts`。
+   - [bridge.ts](../src/execution/host/adapters/antigravity/bridge.ts) 仅在 `full-access` 下附加 `--dangerously-skip-permissions`；`workspace` 档位下不传该参数，由 `agy acp` 发出 `session/request_permission`。
+3. **补齐审批回调字段兼容**
+   - 复用 [acp.ts](../src/execution/host/acp.ts) 与 [harness.ts](../src/execution/host/harness.ts) 已有的 `session/request_permission` → DSH 原生审批弹窗 → `acp.answer()` 闭环。
+   - [harness.ts](../src/execution/host/harness.ts) 的 `ask()` 已兼容 `rawInput.CommandLine`（Antigravity shell 工具参数名）作为命令预览；`options[].kind` 继续按 ACP 已验证的 `allow_once` / `reject_once` 处理，真实 Antigravity 版本若广告其他 kind 时再按回读结果扩展。
+4. **核验共享配置目录后的会话隔离边界**
+   - 实测验证多会话并发以及与 Antigravity Desktop 同时开启时，官方默认目录下是否存在锁文件、历史记录或 MCP 进程冲突，以及 `session/load` 能否按 `acpSessionId` 稳定隔离恢复。
+
+### 6.2 阶段一验收标准
+
+验收必须**全程仅使用 OPL Gateway 凭据**，在同一真实项目中执行：
+
+1. **模型流量验证**：确认所有模型请求均经本地回环代理发往 OPL Gateway，不依赖也不触发 Google 账号登录。
+2. **工作流等价验证**：执行一项同时依赖「个人 `GEMINI.md` 规则 + 项目规则 + 指定 Skill + 只读 MCP 工具 + 需审批命令」的任务，确认规则生效、Skill 触发、MCP 返回真实结果，且需审批操作在 DSH 弹出确认并按用户决定执行或拒绝。
+3. **“只配一次”热继承验证**：仅在 Antigravity 侧修改一条个人规则或停用一个 MCP（不改任何 OPL DSH 设置），从 OPL DSH 新开 Antigravity 会话复测，确认修改立即生效。
+4. **回归验证**：更新 `tests/execution/antigravity/` 下的 `adapter.spec.ts`、`bridge.spec.ts`、`shell.spec.ts`，通过 `npm run typecheck`、`npm run build`、`npm test`。
+
+### 6.3 当前落地状态
+
+- 已落地源码与测试：macOS/Linux 用户环境继承、Gateway `--settings` 覆盖、外部 Google 路由变量清理、`workspace`/`full-access` 权限分流，以及 `rawInput.CommandLine` 审批预览。
+- 本仓库已通过 `npm run typecheck`、`npm run build`、`npm test`。全量结果为 217 个 Vitest 文件通过、2803 个 Vitest 用例通过，Node 测试 75 个通过、12 个跳过。
+- 本机 `agy 1.5.20` 已在隔离临时目录中接受 `--settings {"modelProvider":"gemini"} acp --disable-telemetry` 并完成 ACP `initialize`。该探针只证明官方 CLI 的启动参数和 ACP 入口可用，不代替真实桌面对照。
+- 个人 `GEMINI.md`、项目规则、Skill、MCP、Hook 的真实触发结果，以及 Antigravity Desktop 与 DSH 并发运行、历史恢复和审批 UI 的一致性，仍需按 6.2 在本机 Gateway 账户下完成验收。

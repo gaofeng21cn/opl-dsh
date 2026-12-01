@@ -2181,7 +2181,9 @@ export class HarnessService {
         kind: x.kind as string,
       }))
     const id = randomUUID()
-    const command = object(object(p.toolCall).rawInput).command
+    const rawInput = object(object(p.toolCall).rawInput)
+    const commandValue = rawInput.command ?? rawInput.CommandLine
+    const command = typeof commandValue === 'string' ? commandValue : undefined
     // The structured action of an ask that carries one. An ask without an
     // explicit tool name and `rawInput` stays unbindable, so its display text is
     // never decoded into an authorization decision.

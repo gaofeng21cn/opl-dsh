@@ -21,7 +21,11 @@ const success = frame({
 })
 type ObjectValue = Record<string, any> // The fixture represents untrusted ACP JSON for assertions.
 
-async function start(server: Server, selectedModel = model) {
+async function start(
+  server: Server,
+  selectedModel = model,
+  sandbox: 'workspace' | 'full-access' = 'full-access',
+) {
   const root = await mkdtemp(join(tmpdir(), 'opl-agy-bridge-'))
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
@@ -62,6 +66,7 @@ async function start(server: Server, selectedModel = model) {
       OPL_AGY_PROFILE: join(root, 'profile'),
       OPL_AGY_WORKSPACE: root,
       OPL_AGY_NODE: process.execPath,
+      OPL_AGY_SANDBOX: sandbox,
     },
     prepareShell: async (options) => ({
       env: { ...options.env },
@@ -162,6 +167,10 @@ it('keeps real credentials outside the CLI, filters load replay, and normalizes 
   try {
     expect(f.initialized.result.agentInfo.realRouteVisible).toBe(false)
     expect(f.initialized.result.agentInfo.realKeyVisible).toBe(false)
+    expect(JSON.parse(f.initialized.result.agentInfo.gatewaySettings)).toEqual({
+      modelProvider: 'gemini',
+    })
+    expect(f.initialized.result.agentInfo.skipPermissions).toBe(true)
     expect((await f.request('authenticate', { methodId: 'google-login' })).error.code).toBe(-32602)
     await session(f)
     await f.request('session/load', { cwd: f.root, sessionId: 'owned-session', mcpServers: [] })
@@ -264,7 +273,7 @@ it('relays a real ACP permission request and only forwards the operator answer',
     req.resume()
     res.end()
   })
-  const f = await start(server)
+  const f = await start(server, model, 'workspace')
   try {
     await session(f)
     const result = f.request('session/prompt', prompt('permission'))

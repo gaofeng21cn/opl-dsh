@@ -23,6 +23,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       return
     }
     if (m.method === 'initialize') {
+      const settings = process.argv.indexOf('--settings')
       reply(m.id, {
         protocolVersion: 1,
         agentInfo: {
@@ -31,6 +32,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
           pid: process.pid,
           realRouteVisible: !!process.env.OPL_AGY_ROUTE,
           realKeyVisible: process.env.GEMINI_API_KEY === 'source-secret',
+          gatewaySettings: settings >= 0 ? process.argv[settings + 1] : undefined,
+          skipPermissions: process.argv.includes('--dangerously-skip-permissions'),
         },
       })
       return
