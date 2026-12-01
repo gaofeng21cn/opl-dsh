@@ -26,5 +26,7 @@ export const codexAdapter: HarnessAdapter = {
     matchesOfmCodexModel(ref.provider, ref.model),
   available: (_ctx, options) => nativeAvailable('Codex CLI', 'codex', options),
   prepare: (ctx, record, options) =>
-    prepareNative(ctx, record, options, (home) => ({ CODEX_HOME: home })),
+    prepareNative(ctx, record, options, () =>
+      process.env.CODEX_HOME ? { CODEX_HOME: process.env.CODEX_HOME } : {},
+    ),
 }

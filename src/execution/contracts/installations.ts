@@ -30,6 +30,10 @@ export interface HarnessInstallation {
   }
   runnable: boolean
   instructions: string
+  /** Read-only active workflow config directory/source inherited from the official Harness (WP4). */
+  configSource?: string
+  /** Read-only summary of workflow inheritance and known capability differences (WP4). */
+  capabilityNotes?: string
   website: string
   installable?: boolean
   maintenanceAction?: 'install' | 'update'

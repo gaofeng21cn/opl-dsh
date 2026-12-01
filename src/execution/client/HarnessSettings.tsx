@@ -95,6 +95,16 @@ function HarnessRow({
             {discovery ? t('discoverySuffix', { source: discovery }) : ''}
           </p>
         )}
+        {item.configSource && (
+          <p className={rowCss.path} data-opl-harness-config-source={item.id}>
+            {t('configSourceLabel', { source: item.configSource })}
+          </p>
+        )}
+        {item.capabilityNotes && (
+          <p className={css.muted} data-opl-harness-capability-notes={item.id}>
+            {t('capabilityNotesLabel', { notes: item.capabilityNotes })}
+          </p>
+        )}
         {item.installedCandidate && (
           <p className={css.muted}>
             {t('candidateEntry', { path: item.installedCandidate.path })}

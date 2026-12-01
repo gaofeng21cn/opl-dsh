@@ -36,3 +36,18 @@ export type HarnessTaskSummary = HarnessSessionSummary & {
     delivery?: CollaborationDelivery
   }
 }
+
+export interface DesktopSessionSummary {
+  sessionId: string
+  title: string
+  cwd?: string
+  updatedAt?: string
+  active?: boolean
+}
+
+export interface DesktopSessionDiscoveryResult {
+  harnessId: string
+  supported: boolean
+  sessions: DesktopSessionSummary[]
+  unsupportedReason?: string
+}

@@ -30,6 +30,7 @@ const errorNames = [
   'other',
   'processExited',
   'protocolError',
+  'activeWriterConflict',
 ] as const
 const terminalStates = ['failed', 'interrupted', 'completed'] as const
 

@@ -17,8 +17,8 @@ export const claudeAdapter: HarnessAdapter = {
   matches: (ref) => ref.provider === 'opl-gateway' && /^(aws|kiro|claude)::claude-/.test(ref.model),
   available: (_ctx, options) => nativeAvailable('Claude Code', 'claude', options),
   prepare: (ctx, record, options) =>
-    prepareNative(ctx, record, options, (home, base, key) => ({
-      CLAUDE_CONFIG_DIR: home,
+    prepareNative(ctx, record, options, (_home, base, key) => ({
+      ...(process.env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR } : {}),
       ANTHROPIC_API_KEY: key,
       ANTHROPIC_BASE_URL: base.replace(/\/v1\/?$/, ''),
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',

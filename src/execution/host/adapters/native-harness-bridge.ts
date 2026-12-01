@@ -511,8 +511,8 @@ async function claudePrompt(prompt: NativePromptPart[], effort?: string) {
       ...(effort ? { effort: effort as 'low' | 'medium' | 'high' | 'xhigh' | 'max' } : {}),
       pathToClaudeCodeExecutable: command,
       env: harnessEnv(),
-      settingSources: [],
-      strictMcpConfig: true,
+      // Inherit the user's official Claude Code rules, Skills, MCP and Hooks.
+      settingSources: ['user', 'project', 'local'],
       ...(process.env.OPL_NATIVE_INSTRUCTIONS
         ? {
             systemPrompt: {
@@ -1052,12 +1052,21 @@ async function invoke(method: string, p: any) {
             requires_openai_auth: false,
           },
         },
-        mcp_servers: Object.fromEntries(
-          Object.entries(servers).map(([k, v]) => [
-            k,
-            { ...v, enabled: true, default_tools_approval_mode: 'approve', tool_timeout_sec: 600 },
-          ]),
-        ),
+        ...(Object.keys(servers).length
+          ? {
+              mcp_servers: Object.fromEntries(
+                Object.entries(servers).map(([k, v]) => [
+                  k,
+                  {
+                    ...v,
+                    enabled: true,
+                    default_tools_approval_mode: 'approve',
+                    tool_timeout_sec: 600,
+                  },
+                ]),
+              ),
+            }
+          : {}),
         shell_environment_policy: { inherit: 'core', exclude: ['OPL_*', 'ANTHROPIC_*', 'DSH_*'] },
         forced_login_method: 'api',
       }
@@ -1087,6 +1096,11 @@ async function invoke(method: string, p: any) {
             : {}),
           ...(p.sessionId ? { threadId: p.sessionId } : {}),
         })
+      } catch (error) {
+        const raw = (error as { bridgeRawMessage?: unknown })?.bridgeRawMessage
+        if (typeof raw === 'string' && /already has an active writer/i.test(raw))
+          throw new HarnessReportedError('codex', { type: 'activeWriterConflict' })
+        throw error
       } finally {
         codexOpeningSession = false
       }

@@ -555,13 +555,53 @@ export async function inspectHarness(
   }
   const location = { path, ...(detectedBy ? { detectedBy } : {}) }
   const probe = await probeVersion(path, harness, options)
+  const transparency = harnessTransparencyMetadata(harness.id)
   return {
     ...base,
     ...location,
     ...probe,
+    ...transparency,
     runnable: !probe.error && supported,
     verification: probe.version ? 'verified' : 'failed',
   }
+}
+
+/** Read-only workflow configuration source and capability notes for Execution Settings (WP4). */
+export function harnessTransparencyMetadata(
+  harnessId: string,
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): { configSource?: string; capabilityNotes?: string } {
+  if (harnessId === 'antigravity') {
+    if (platform === 'win32') {
+      return {
+        configSource: '套件隔离配置目录（Windows 保留 Git Bash Hook）',
+        capabilityNotes: '模型由 OPL Gateway 单次注入；支持 workspace 审批与 full-access。',
+      }
+    }
+    const source = env.GEMINI_CLI_HOME?.trim() || '~/.gemini'
+    return {
+      configSource: `${source}（GEMINI.md、Skills、MCP、Hooks）`,
+      capabilityNotes:
+        '原生继承 Antigravity 桌面配置；Gateway 模式经 --settings 单次注入，支持 workspace 审批。',
+    }
+  }
+  if (harnessId === 'codex') {
+    const source = env.CODEX_HOME?.trim() || '~/.codex'
+    return {
+      configSource: `${source}（config.toml、项目信任、MCP）`,
+      capabilityNotes:
+        '原生继承个人 Codex 配置与 MCP；模型与端点由 OPL Gateway 单次注入，支持官方 thread/list 发现。',
+    }
+  }
+  if (harnessId === 'claude') {
+    const source = env.CLAUDE_CONFIG_DIR?.trim() || '~/.claude'
+    return {
+      configSource: `${source}（CLAUDE.md、Skills、MCP、Hooks）`,
+      capabilityNotes: '原生继承 user/project/local 配置与用户 MCP；模型出口由 OPL Gateway 注入。',
+    }
+  }
+  return {}
 }
 
 /** Verify the active selection after maintenance and report a separate installation without switching it. */

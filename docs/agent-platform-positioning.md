@@ -56,14 +56,15 @@ OPL DSH 在保持**官方 DeepSeek Harness 轻量化增强套件**工程形态�
 | --- | --- | --- |
 | **OPL Gateway + Gemini + Antigravity** | 启动本机官方 `agy acp`，经 [gemini-proxy.ts](../src/execution/host/adapters/antigravity/gemini-proxy.ts) 回环代理接入 OPL Gateway；macOS/Linux 通过一次性 `--settings {"modelProvider":"gemini"}` 选择 Gateway 模式，并保留用户实际的 `GEMINI_CLI_HOME`、`HOME`、项目目录和官方配置；`workspace` 档位不传 `--dangerously-skip-permissions`，`full-access` 档位才传。Windows 继续使用套件自有 profile 和 Git Bash Hook。 | 代码路径和 ACP 审批回调已有单元与桥接测试；个人规则、项目规则、Skill、MCP、Hook、桌面并发与 `session/load` 的真实桌面等价性仍需在本机官方运行时中验收。 |
 | **Google 账号 + Antigravity** | 直接启动 `agy acp`，通过 [google-launch.ts](../src/execution/host/adapters/antigravity/google-launch.ts) 传入 `--settings '{"modelProvider":""}'` 保留用户主目录，复用官方 CLI 登录。 | 适配器同样仅接受 `full-access` 并硬编码 `--dangerously-skip-permissions`，审批行为与桌面端不一致；且非核心优先路线（用户优先需要走 OPL Gateway）。 |
-| **GPT + Codex** | 启动官方 `codex app-server`，将 `CODEX_HOME` 指向 DSH 为会话创建的隔离目录，并由适配器附加模型来源、权限与 MCP 参数。 | 隔离目录无法保证继承用户个人 Codex 配置中的规则、MCP 列表与项目信任状态；独立 CLI 与 Codex Desktop 随附运行时版本也可能存在差异。 |
+| **GPT + Codex** | 启动官方 `codex app-server`，已解除对 `CODEX_HOME` 的每会话目录覆写（保留用户原生 `~/.codex` 或显式 `CODEX_HOME`），通过一次性 `-c` 参数注入 OPL Gateway 模型来源，并仅在存在桥接 MCP 时附加 `mcp_servers`。 | 适配器侧已不再屏蔽用户原生配置与 MCP；独立 CLI 与 Codex Desktop 随附运行时版本一致性及 `codex app-server proxy` 接续能力、真实桌面规则与既有 MCP 对照仍待实测验收。 |
+| **Claude + Claude Code** | 经官方 Claude Agent SDK 驱动本机 `claude`，已解除 `CLAUDE_CONFIG_DIR` 隔离、将 `settingSources` 改为 `['user', 'project', 'local']` 并移除 `strictMcpConfig: true`，仅通过 `ANTHROPIC_BASE_URL` / `ANTHROPIC_API_KEY` 覆盖模型出口。 | 适配器与桥接层已开放原生配置与 MCP 继承；真实项目下的 `CLAUDE.md`、Skills、MCP、Hooks 与桌面等价性仍待实测验收。 |
 
 ## 5. 分阶段演进路线
 
 | 阶段 | 核心目标 | 范围与验收重点 |
 | --- | --- | --- |
 | **阶段一（当前起点）** | 打通 **OPL Gateway + Gemini + Antigravity Harness** | **明确以 OPL Gateway 路线为起点**（不以 Google 账号路线为起点）。代码层已完成 `--settings` 单次注入、macOS/Linux 原生配置继承、Gateway 冲突凭据清理、`workspace` 审批透传和 `CommandLine` 预览兼容；仍须全程仅凭 OPL Gateway 凭据完成真实桌面对照验收。 |
-| **阶段二（横向复制）** | 推广至 **Codex**、**Claude Code** 等其他桌面 / CLI Agent | 沿用“OPL Gateway 提供模型 + 所选 Harness 自治工作流”原则。Codex 优先验证桌面随附官方运行时与 `codex app-server proxy`，由 Codex 自主解析个人配置、项目配置与信任状态；Claude Code 解除 `CLAUDE_CONFIG_DIR` 隔离并按官方接口接入。 |
+| **阶段二（横向复制）** | 推广至 **Codex**、**Claude Code** 等其他桌面 / CLI Agent | 沿用“OPL Gateway 提供模型 + 所选 Harness 自治工作流”原则。代码层已完成 Codex 解除 `CODEX_HOME` 隔离（仅在需要时附加 `opl-harness` MCP）、Claude Code 解除 `CLAUDE_CONFIG_DIR` 隔离并开放 `settingSources: ['user', 'project', 'local']` 与用户 MCP；待补充 Codex 桌面运行时探测与真实桌面对照验收。 |
 | **阶段三（深度互通）** | 与官方桌面版实现**双向会话接续** | 在“DSH 新开任务获得等价工作流”之外，验证官方接口的桌面会话发现、按原会话 ID 恢复、历史连续，以及一端执行中由另一端接手的协同机制。 |
 
 ## 6. 阶段一具体改造契约（OPL Gateway + Antigravity）
@@ -99,3 +100,61 @@ OPL DSH 在保持**官方 DeepSeek Harness 轻量化增强套件**工程形态�
 - 本仓库已通过 `npm run typecheck`、`npm run build`、`npm test`。全量结果为 217 个 Vitest 文件通过、2803 个 Vitest 用例通过，Node 测试 75 个通过、12 个跳过。
 - 本机 `agy 1.5.20` 已在隔离临时目录中接受 `--settings {"modelProvider":"gemini"} acp --disable-telemetry` 并完成 ACP `initialize`。该探针只证明官方 CLI 的启动参数和 ACP 入口可用，不代替真实桌面对照。
 - 个人 `GEMINI.md`、项目规则、Skill、MCP、Hook 的真实触发结果，以及 Antigravity Desktop 与 DSH 并发运行、历史恢复和审批 UI 的一致性，仍需按 6.2 在本机 Gateway 账户下完成验收。
+
+## 7. 全阶段落地执行计划（WP1 → WP4）
+
+本节是后续推进阶段一收口、阶段二落地、阶段三双向接续与阶段四透明展示的统一执行契约。
+
+### 7.1 全局红线
+
+1. 严禁修改、暂存或提交并行线程的 `docs/computer-use.md` 与 `docs/dsh-reuse-audit.md`（也不在 `docs/README.md` 新增 `computer-use.md` 索引）。
+2. 严禁在任何日志、测试输出、临时文件或 Git 提交中打印或写入真实 API Key 与 OPL Gateway 凭据。
+3. 严禁在 OPL DSH 内新建统一规则/Skill/MCP 配置层；坚持“模型归 OPL Gateway、工作流归各官方 Harness 自治”。
+4. 所有对 `~/.gemini/`、`~/.codex/`、`~/.claude/` 的临时验收改动，必须在 `finally` 中恢复至验收前字节一致的原状，并清理 `/tmp` 临时脚本。
+5. 每个 WP 提交前必须通过 `npm run typecheck`、`npm run build`、`npm test`。
+
+### 7.2 分阶段工作包
+
+#### WP1：阶段一真机验收与闭环（OPL Gateway + Gemini + Antigravity）
+
+- 读取本机已有 OPL Gateway Gemini 端点与凭据，用真实 `agy` 经 `bridge.ts`（`OPL_AGY_SANDBOX=workspace` + `--settings {"modelProvider":"gemini"}` + `gemini-proxy.ts`，不走 Google 账号）执行端到端验收：
+  1. 个人 `~/.gemini/GEMINI.md`（临时追加暗语 `OPL-PARITY-V1`，测完恢复）与项目 `AGENTS.md` 规则同时生效；
+  2. 用户级 Skills 与 MCP 列表可见，且至少 1 个只读 MCP 工具真实返回结果；
+  3. `workspace` 档位触发无害命令时，`agy acp` 发出真实 `session/request_permission`；核对 `options[].kind` 与 `rawInput` 字段是否完全匹配 `src/execution/host/harness.ts` `ask()`，分别验证「拒绝」与「允许一次」；
+  4. 仅修改 `~/.gemini/GEMINI.md` 暗语为 `OPL-PARITY-V2`（不改 DSH 设置），新开会话验证热继承生效；
+  5. 验证 `session/load` 按原 `acpSessionId` 恢复上下文成功，并核查与本机 Antigravity 目录并发访问无锁冲突。
+- 实测若发现缺陷即修复源码并补单测，更新本文件第 6.3 节标记阶段一闭环，提交并推送 `origin main`。
+
+#### WP2：阶段二验证、防覆盖核查与落地（Codex & Claude Code）
+
+- 基于当前工作区已完成的阶段二改动（`codex.ts`、`claude.ts`、`native-harness-bridge.ts`、`adapter-registry.spec.ts`）：
+  1. **重点核查 Codex `mcp_servers` 合并语义**：实测 `CODEX_HOME` 指向真实 `~/.codex` 时，在 `thread/start` / `thread/resume` 的 `config` 中传入 `mcp_servers: { 'opl-harness': ... }` 是**合并**还是**覆盖**用户 `~/.codex/config.toml` 中已有 MCP；若发生覆盖，改为键级增量追加并补回归单测。
+  2. **核查 Codex 桌面随附运行时与独立 CLI 差异**：检查本机 Codex Desktop 随附运行时与 `codex app-server proxy` 能力，按轻量化原则确定发现/展示策略。
+  3. **最小真实探针验收（走 OPL Gateway）**：验证 Codex 个人规则与既有 MCP 可见且至少 1 个只读 MCP 可调通、审批与沙箱边界不退化；若本机已安装 `claude`，验证 Claude Code 正常加载用户/项目 `CLAUDE.md` 与用户 MCP。
+- 跑通全量 `npm run typecheck`、`npm run build`、`npm test`（含 `native-bridge.test.mjs`、`claude-bridge.test.mjs`、`native-bash.spec.ts`），更新本文件与 `docs/harness-adaptation.md`，提交并推送 `origin main`。
+
+#### WP3：阶段三双向会话接续（按官方接口能力务实落地）
+
+- 核查官方会话发现与恢复接口：Codex（`thread/list`、`thread/resume`、`thread/turns/list` 及活跃轮次检测）、Antigravity（`agy acp` 是否开放会话发现与跨端 `session/load`）、Claude Code（`@anthropic-ai/claude-agent-sdk` 按 `cwd` 列出会话与 `resume`）。
+- 对有官方已验证接口的 Harness（优先 Codex，其次官方接口就绪的 Claude / Antigravity）实现最小闭环：
+  1. 后端只读 RPC 按 `cwd` 列出可接续的本机官方桌面会话（标题、更新时间、原始会话 ID 摘要）；
+  2. 用户选择后在 DSH 绑定其原生 external session ID，复用现有 `session/load` / `thread/resume` 衔接上下文；
+  3. 并发冲突保护（fail-closed）：若目标会话正在另一端活跃执行，明确拒绝或提示等待，禁止静默抢占；
+  4. 在现有会话/项目入口提供轻量“接续桌面会话”入口，不新增冗余一级导航。
+- 对官方尚未开放发现接口的 Harness，如实在 SSOT 记录边界，不写私有磁盘解析黑魔法。补齐单测/集成测试，全绿提交并推送 `origin main`。
+
+#### WP4：设置页透明展示与文档最终收口
+
+- 在「执行引擎与组合」设置页为 Antigravity / Codex / Claude Code 透明展示只读元信息：命中的可执行文件路径、版本、当前生效配置来源（`~/.gemini`、`~/.codex`、`~/.claude` 或自定义环境变量）及已知能力差异，不新增配置编辑表单。
+- 同步更新本文件、`docs/harness-adaptation.md`、`docs/model-harness-architecture.md`，以及（仅限已真机验收项）`README.zh-CN.md`。
+- 跑通最终全量 `npm run typecheck`、`npm run build`、`npm test`，推送 `origin main`。
+
+### 7.3 最终验收交付报告要求与当前落地进展
+
+- **代码与契约落地状态（2026-12-01）**：
+  - **WP1（Antigravity）**：已完成源码改造与单测并推送 `origin/main`（`5092641`）；待在本机真实 OPL Gateway 账户下补跑第 6.2 节真机对照验收。
+  - **WP2（Codex & Claude Code）**：已完成解除 `CODEX_HOME` / `CLAUDE_CONFIG_DIR` 隔离、无桥接 MCP 时省略 `mcp_servers` 避免覆盖用户 `~/.codex/config.toml`、Claude 开放 `settingSources: ['user', 'project', 'local']` 及单测；待本机真实 OPL Gateway 探针补验。
+  - **WP3（双向会话接续）**：已新增官方只读发现模块 `src/execution/host/desktop-sessions.ts` 与 `desktop-sessions` `@Remote` RPC（支持 Codex 官方 `thread/list` 按 `cwd` 发现，Claude/Antigravity 按官方接口边界如实声明 `supported: false`），并在 `native-harness-bridge.ts` + `failure-diagnostics.ts` 中对 `already has an active writer` 实现 `activeWriterConflict` fail-closed 映射。
+  - **WP4（设置页透明展示与文档收口）**：已在 `HarnessInstallation`、`harness-registry.ts`、`HarnessSettings.tsx` 与中英文文案中为 Antigravity / Codex / Claude Code 增加只读 `configSource` 与 `capabilityNotes` 展示（零新增配置表单），并补齐 `tests/execution/desktop-sessions-and-transparency.spec.ts`。
+- **完整验收交付要求**：执行完成后须输出结构化验收报告，包含：① 新增 Commit 链汇总及 `origin/main` 同步确认；② 全量 `typecheck` / `build` / `test` 精确计数；③ WP1/WP2/WP3 逐项真机实测证据；④ `git status` 洁净证明与 `~/.gemini/`、`~/.codex/`、`~/.claude/` 恢复确认。
+

@@ -76,12 +76,14 @@ describe('official Harness adapter registry', () => {
     expect(isOfficialPairing('dsh', { provider: 'custom', model: 'gpt-current' })).toBe(false)
   })
 
-  it('keeps selected-channel credentials and per-session homes inside the chosen native process', async () => {
+  it('keeps selected-channel credentials inside the chosen native process while inheriting user profiles', async () => {
     const home = await mkdtemp(join(tmpdir(), 'opl-adapter-'))
     roots.push(home)
     vi.stubEnv('OPENAI_API_KEY', 'must-not-inherit')
     vi.stubEnv('ANTHROPIC_API_KEY', 'must-not-inherit')
     vi.stubEnv('OPL_GATEWAY_GROK_API_KEY', 'must-not-inherit')
+    vi.stubEnv('CODEX_HOME', '')
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '')
     const resolve = vi.fn(async (ref: string) => ({ value: `test-${ref}` }))
     const ctx = { get: () => undefined, credentials: { resolve } } as unknown as Context
     const options = {
@@ -102,7 +104,7 @@ describe('official Harness adapter registry', () => {
     expect(codex.args).toEqual([options.nativeBridgePath])
     expect(codex.env.OPL_NATIVE_COMMAND).toBe(process.execPath)
     expect(codex.env.OPL_NATIVE_PERMISSION).toBe('read-only')
-    expect(codex.env.CODEX_HOME).toBe(join(home, 'harnesses/codex/one'))
+    expect(codex.env.CODEX_HOME).toBeUndefined()
     expect(codex.env.OPENAI_API_KEY).toBeUndefined()
     expect(codex.env.ANTHROPIC_API_KEY).toBeUndefined()
     expect(codex.env.OPL_GATEWAY_GROK_API_KEY).toBeUndefined()
@@ -118,10 +120,29 @@ describe('official Harness adapter registry', () => {
       options,
     )
     expect(resolve).toHaveBeenLastCalledWith('OPL_GATEWAY_AWS_API_KEY')
-    expect(claude.env.CLAUDE_CONFIG_DIR).toBe(join(home, 'harnesses/claude/one'))
+    expect(claude.env.CLAUDE_CONFIG_DIR).toBeUndefined()
     expect(claude.env.ANTHROPIC_API_KEY).toBe(claude.env.OPL_NATIVE_API_KEY)
     expect(claude.env.CODEX_HOME).toBeUndefined()
     expect(claude.env.ANTHROPIC_BASE_URL).not.toMatch(/\/v1\/?$/)
+
+    const userCodexHome = join(home, 'user-codex')
+    const userClaudeDir = join(home, 'user-claude')
+    vi.stubEnv('CODEX_HOME', userCodexHome)
+    vi.stubEnv('CLAUDE_CONFIG_DIR', userClaudeDir)
+    const codexWithUserHome = await adapterFor('codex', record.modelRef)!.prepare!(
+      ctx,
+      record,
+      options,
+    )
+    expect(codexWithUserHome.env.CODEX_HOME).toBe(userCodexHome)
+    expect(codexWithUserHome.env.CLAUDE_CONFIG_DIR).toBeUndefined()
+    const claudeWithUserDir = await adapterFor('claude', claudeRecord.modelRef)!.prepare!(
+      ctx,
+      claudeRecord,
+      options,
+    )
+    expect(claudeWithUserDir.env.CLAUDE_CONFIG_DIR).toBe(userClaudeDir)
+    expect(claudeWithUserDir.env.CODEX_HOME).toBeUndefined()
   })
   it('withdraws retired Huawei routes without affecting OFM engines', () => {
     for (const ref of [
