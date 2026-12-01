@@ -104,6 +104,7 @@ const inside = (root: string, candidate: string): boolean => {
  */
 function resolveDeclaredSkill(installRoot: string, row: Record<string, unknown>): DomainAgentSkill {
   const id = validSkillId(row.id ?? row.name)
+  if (!isAbsolute(installRoot)) throw Error('OPL Package 安装路径无效')
   const declared = text(row.path)
   if (!declared) throw Error('OPL Skill 路径缺失')
   const absolute = isAbsolute(declared) ? resolve(declared) : resolve(installRoot, declared)

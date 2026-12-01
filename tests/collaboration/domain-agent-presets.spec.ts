@@ -11,6 +11,7 @@ import {
   domainAgentPresetId,
   parseDomainAgentProjection,
   readDomainAgentDefinitions,
+  resolveDomainAgentSkills,
   type DomainAgentDefinition,
 } from '../../src/collaboration/host/domain-agent-presets.ts'
 
@@ -345,6 +346,9 @@ describe('OPL domain Agent projection', () => {
     for (const path of ['../outside', './skills/../../outside', '/etc/skills', '']) {
       expect(parseDomainAgentProjection(v2Projection(), packages(path))).toEqual([])
     }
+    expect(() =>
+      resolveDomainAgentSkills('relative/root', { skills: [{ id: 'x', path: './skills/x' }] }),
+    ).toThrow('安装路径无效')
   })
 
   it('resolves the agent/primary_skill layout into its scan root and exact SKILL.md', () => {
