@@ -22,6 +22,14 @@ function normalizePath(value: unknown): string | undefined {
   return resolve(value.trim())
 }
 
+function codexUpdatedAt(value: unknown): string | undefined {
+  if (typeof value === 'string') return value
+  // The official Thread schema uses Unix seconds.
+  if (typeof value !== 'number') return undefined
+  const date = new Date(value * 1000)
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined
+}
+
 function projectCodexThreadSummary(raw: unknown): DesktopSessionSummary | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
   const item = raw as Record<string, unknown>
@@ -32,16 +40,11 @@ function projectCodexThreadSummary(raw: unknown): DesktopSessionSummary | undefi
   )
   const title = (titleCandidate ?? sessionId).trim().slice(0, 120)
   const cwd = normalizePath(item.cwd)
-  const updatedAt =
-    typeof item.updatedAt === 'string'
-      ? item.updatedAt
-      : typeof item.updated_at === 'string'
-        ? item.updated_at
-        : typeof item.updatedAt === 'number'
-          ? new Date(item.updatedAt).toISOString()
-          : undefined
+  const updatedAt = codexUpdatedAt(item.updatedAt ?? item.updated_at)
   const status = typeof item.status === 'string' ? item.status.toLowerCase() : ''
+  const statusType = (item.status as { type?: unknown } | null | undefined)?.type
   const active =
+    statusType === 'active' ||
     item.active === true ||
     item.hasActiveTurn === true ||
     status === 'running' ||
@@ -101,7 +104,7 @@ async function listCodexDesktopSessions(
     for (const item of pending.values()) item.reject(error)
     pending.clear()
   }
-  child.once('error', (error) => failAll(error))
+  child.once('error', () => failAll(Error('无法启动 Codex app-server')))
   child.once('exit', () => failAll(Error('Codex app-server 提前退出')))
 
   const reader = attachLfLineReader(child.stdout!, (line) => {
@@ -115,7 +118,7 @@ async function listCodexDesktopSessions(
     const waiter = pending.get(msg.id)
     if (!waiter) return
     pending.delete(msg.id)
-    if (msg.error) waiter.reject(Error(String(msg.error?.message ?? 'Codex RPC 失败')))
+    if (msg.error) waiter.reject(Error('Codex app-server 拒绝会话发现请求'))
     else waiter.resolve(msg.result)
   })
 

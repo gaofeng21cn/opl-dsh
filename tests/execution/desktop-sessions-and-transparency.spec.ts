@@ -29,8 +29,8 @@ rl.on('line', (line) => {
       id: msg.id,
       result: {
         data: [
-          { id: 't-1', title: 'Refactor adapters', cwd: ${JSON.stringify(targetCwd)}, updatedAt: '2026-12-01T10:00:00Z', status: 'idle' },
-          { id: 't-2', title: 'Active desktop turn', cwd: ${JSON.stringify(targetCwd)}, updatedAt: '2026-12-01T11:00:00Z', hasActiveTurn: true },
+          { id: 't-1', name: 'Refactor adapters', cwd: ${JSON.stringify(targetCwd)}, updatedAt: ${Date.parse('2026-12-01T10:00:00Z') / 1000}, status: { type: 'idle' } },
+          { id: 't-2', name: 'Active desktop turn', cwd: ${JSON.stringify(targetCwd)}, updatedAt: ${Date.parse('2026-12-01T11:00:00Z') / 1000}, status: { type: 'active', activeFlags: [] } },
           { id: 't-3', title: 'Other workspace', cwd: ${JSON.stringify(otherCwd)}, updatedAt: '2026-12-01T12:00:00Z' },
         ],
       },
@@ -49,7 +49,9 @@ rl.on('line', (line) => {
       expect(result.sessions[0]).toMatchObject({
         sessionId: 't-1',
         title: 'Refactor adapters',
+        updatedAt: '2026-12-01T10:00:00.000Z',
       })
+      expect(result.sessions[0]?.active).toBeUndefined()
       expect(result.sessions[1]).toMatchObject({
         sessionId: 't-2',
         title: 'Active desktop turn',
