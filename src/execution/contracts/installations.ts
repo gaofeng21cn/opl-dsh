@@ -34,6 +34,11 @@ export interface HarnessInstallation {
   configSource?: string
   /** Read-only summary of workflow inheritance and known capability differences (WP4). */
   capabilityNotes?: string
+  /** Structured metadata used by the client to render localized workflow inheritance info (WP4). */
+  workflowInheritance?: {
+    kind: 'antigravity-posix' | 'antigravity-win32' | 'codex' | 'claude'
+    configPath?: string
+  }
   website: string
   installable?: boolean
   maintenanceAction?: 'install' | 'update'

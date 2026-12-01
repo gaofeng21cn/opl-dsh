@@ -33,7 +33,7 @@
 ### Gateway Gemini 路线边界
 
 - **现行模型集合**：`GATEWAY_ANTIGRAVITY_GEMINI_MODELS` 包含 `gemini-4-neon`、`gemini-4-carbon`、`gemini-4-hydrogen`、`gemini-4-argon` 和 `gemini-3.8-flash`（`gemini-3.1-pro` 已从现行集合退役，仅保留旧配置迁移识别）。
-- **Antigravity CLI（默认官配）**：使用 Gateway 原生 Gemini 端点与该组凭据，无需 Google 账号登录；新建与恢复固定模型及推理档位（Carbon/Argon/3.8 Flash 支持 `low`/`medium`/`high`，Neon 和 Hydrogen 另支持 `xhigh`，未指定时默认 `high`）。支持来源声明的图片输入；macOS/Linux 复用官方用户配置，Windows 通过独占 profile Hook 使用 Git Bash；Gateway 路线支持 `workspace` 与 `full-access`，前者把官方 ACP 审批带回 DSH，后者使用显式完全权限；真实桌面工作流对照仍按[阶段一验收标准](agent-platform-positioning.md#62-阶段一验收标准)执行。
+- **Antigravity CLI（默认官配）**：使用 Gateway 原生 Gemini 端点与该组凭据，无需 Google 账号登录；新建与恢复固定模型及推理档位（Carbon/Argon/3.8 Flash 支持 `low`/`medium`/`high`，Neon 和 Hydrogen 另支持 `xhigh`，未指定时默认 `high`）。支持来源声明的图片输入；macOS/Linux 复用官方用户配置（双端共享配置置于 `~/.gemini/config/`，仅桌面私有目录 `~/.gemini/antigravity/` 的旧 MCP 需迁入共享目录），Windows 通过独占 profile Hook 使用 Git Bash；Gateway 路线支持 `workspace` 与 `full-access`，前者把官方 ACP 审批带回 DSH，后者使用显式完全权限；真实桌面工作流对照仍按[阶段一验收标准](agent-platform-positioning.md#62-阶段一验收标准)执行。
 - **OpenCode / Pi（可选备选）**：OpenCode 适配以上五项 Gateway Gemini 模型作为备选组合（中途编辑可选 OpenCode）；Pi 适配 `gemini-4-neon`、`gemini-4-carbon` 和 `gemini-4-hydrogen`（文本输入与完全访问）。Antigravity 失败不自动转发到 OpenCode；自定义 Chat 地址不推断原生 Gemini 地址。
 
 ### 渠道错误、编辑与计量边界
@@ -48,7 +48,7 @@
 
 | Harness | Git Bash 后端 | 完整访问与受限权限边界 |
 | --- | --- | --- |
-| Claude Code | 使用官方 `CLAUDE_CODE_GIT_BASH_PATH`，启动前验证 Git for Windows 路径 | 完整访问映射为官方 `bypassPermissions` 且关闭 sandbox；Windows 受限任务若无可用官方 sandbox 后端则拒绝 |
+| Claude Code | 使用官方 `CLAUDE_CODE_GIT_BASH_PATH`，启动前验证 Git for Windows 路径 | 完整访问映射为官方 `bypassPermissions` 且关闭 sandbox（并开放原生 `Agent`/`Task` 子代理）；通过 SDK flag 级 `settings.env` 锁回 OPL Gateway 路由，不受个人 `settings.json` 中的 `env` 劫持；支持官方 `listSessions` 桌面会话发现与接续；Windows 受限任务若无可用官方 sandbox 后端则拒绝 |
 | Grok Build | 使用官方 `GROK_SHELL=bash`，按候选顺序核对首个实际存在的 Git 安装 | 显式完整访问映射为 `--sandbox off --permission-mode bypassPermissions`；Windows 只读/工作区任务在读取凭据与创建 profile 前拒绝 |
 | Codex CLI | 官方 `0.160.1`/`0.161.0` 无模型探针仍为 PowerShell；自用候选须显式设置 `OPL_NATIVE_CODEX_GIT_BASH=1` 并通过 `thread/shellCommand` 实测 Bash | 权限映射为官方 `read-only`/`workspace-write`/`danger-full-access`（审批 `never`）；候选 Bash 仅接受显式完整访问，受限请求不自动放宽 |
 | MiniMax mcode | 需支持 `_meta["minimax-code/shell"]` 回读的独立候选，详见[MiniMax 文档](minimax-code.md) | 仅接受显式完整访问并回读 `bypassPermissions`（Full access），不代答已挂起人工审批 |

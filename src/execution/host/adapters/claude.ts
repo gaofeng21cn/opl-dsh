@@ -18,7 +18,10 @@ export const claudeAdapter: HarnessAdapter = {
   available: (_ctx, options) => nativeAvailable('Claude Code', 'claude', options),
   prepare: (ctx, record, options) =>
     prepareNative(ctx, record, options, (_home, base, key) => ({
-      ...(process.env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR } : {}),
+      ...(process.env.CLAUDE_CONFIG_DIR
+        ? { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR }
+        : {}),
+      // Gateway credentials and endpoint are locked at both process env and SDK flag-settings level in the bridge.
       ANTHROPIC_API_KEY: key,
       ANTHROPIC_BASE_URL: base.replace(/\/v1\/?$/, ''),
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',

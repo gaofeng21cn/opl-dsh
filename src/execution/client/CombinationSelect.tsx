@@ -19,6 +19,7 @@ import type { HarnessInstallation, HarnessReasoningPreflight } from '../../contr
 import { harnessDirectoryOrder } from '../contracts/harness-groups.ts'
 import { isOfficialPairing, officialHarnessFor } from '../contracts/official-harnesses.ts'
 import type { PendingCombination } from './pending-combination.ts'
+import { DesktopSessionResumeGroup } from './DesktopSessionResumeGroup.tsx'
 import { useModelSelection } from './use-model-selection.ts'
 import type { SelectionSource } from './use-model-selection.ts'
 import css from './CombinationSelect.module.css'
@@ -1088,6 +1089,16 @@ export function CombinationSelect({
                           ? loadingLabel
                           : '当前模型没有可用的执行引擎'}
                       </div>
+                    )}
+                    {selectedEngine && selectedEngine.available && (
+                      <DesktopSessionResumeGroup
+                        sessionId={sessionId}
+                        harnessRef={selectedEngine.harnessRef}
+                        harnessName={selectedEngine.harnessName}
+                        call={call}
+                        disabled={busy}
+                        onBound={() => void reload(sessionId)}
+                      />
                     )}
                     {(canSetDefault || openSettings) && (
                       <div className={css.paneFooter}>

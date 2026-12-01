@@ -571,19 +571,21 @@ export function harnessTransparencyMetadata(
   harnessId: string,
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
-): { configSource?: string; capabilityNotes?: string } {
+): Pick<HarnessInstallation, 'configSource' | 'capabilityNotes' | 'workflowInheritance'> {
   if (harnessId === 'antigravity') {
     if (platform === 'win32') {
       return {
         configSource: '套件隔离配置目录（Windows 保留 Git Bash Hook）',
         capabilityNotes: '模型由 OPL Gateway 单次注入；支持 workspace 审批与 full-access。',
+        workflowInheritance: { kind: 'antigravity-win32' },
       }
     }
     const source = env.GEMINI_CLI_HOME?.trim() || '~/.gemini'
     return {
-      configSource: `${source}（GEMINI.md、Skills、MCP、Hooks）`,
+      configSource: `${source}（GEMINI.md、Skills、MCP、Hooks；双端共享请放在 ${source}/config/）`,
       capabilityNotes:
-        '原生继承 Antigravity 桌面配置；Gateway 模式经 --settings 单次注入，支持 workspace 审批。',
+        '原生继承 Antigravity 工作区与全局配置；仅位于桌面私有目录的旧 MCP 需迁入共享 config 目录。Gateway 模式经 --settings 单次注入，支持 workspace 审批。',
+      workflowInheritance: { kind: 'antigravity-posix', configPath: source },
     }
   }
   if (harnessId === 'codex') {
@@ -591,14 +593,17 @@ export function harnessTransparencyMetadata(
     return {
       configSource: `${source}（config.toml、项目信任、MCP）`,
       capabilityNotes:
-        '原生继承个人 Codex 配置与 MCP；模型与端点由 OPL Gateway 单次注入，支持官方 thread/list 发现。',
+        '原生继承个人 Codex 配置与 MCP；模型与端点由 OPL Gateway 单次注入，支持官方 thread/list 发现与桌面会话接续。',
+      workflowInheritance: { kind: 'codex', configPath: source },
     }
   }
   if (harnessId === 'claude') {
     const source = env.CLAUDE_CONFIG_DIR?.trim() || '~/.claude'
     return {
       configSource: `${source}（CLAUDE.md、Skills、MCP、Hooks）`,
-      capabilityNotes: '原生继承 user/project/local 配置与用户 MCP；模型出口由 OPL Gateway 注入。',
+      capabilityNotes:
+        '原生继承 user/project/local 配置与用户 MCP；模型出口经单次 settings 锁回 OPL Gateway，支持官方 listSessions 桌面会话发现与接续。',
+      workflowInheritance: { kind: 'claude', configPath: source },
     }
   }
   return {}

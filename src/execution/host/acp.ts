@@ -31,10 +31,14 @@ const failureMessage = (code: unknown, data?: unknown) => {
       return '所选渠道长时间没有返回首个响应，已停止本轮请求。请检查渠道状态后再手动发起新指令；原任务未自动重发。'
     case 'HARNESS_NETWORK':
       return '所选渠道连接中断，重试后仍未收到响应，已停止本轮请求。请检查网络或切换已配置的渠道；原任务未自动重发。'
-    case 'HARNESS_EXECUTION':
-      if (safeFailureDetails(data).errorName === 'NO_PROGRESS')
+    case 'HARNESS_EXECUTION': {
+      const errorName = safeFailureDetails(data).errorName
+      if (errorName === 'NO_PROGRESS')
         return '上游在等待期限内没有返回正文、思考或工具进展，已停止本轮请求。'
+      if (errorName === 'activeWriterConflict')
+        return '目标桌面会话正在另一端活跃执行，已停止接续；请等待另一端完成或停止后再试。'
       return '官方 Harness 报告本轮执行失败，原任务未自动重发。'
+    }
     case 'HARNESS_PROVIDER_CLIENT_REQUIRED':
       return '所选免费渠道要求通过其指定的官方客户端访问，当前转发请求被拒绝。原任务未自动重发。'
     case 'HARNESS_GATEWAY_GEMINI_UPSTREAM':

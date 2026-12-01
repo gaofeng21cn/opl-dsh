@@ -627,7 +627,7 @@ export async function selectionForModel(
   return { ...ref, ...(reasoningEffort === undefined ? {} : { reasoningEffort }) }
 }
 
-async function applyCombinationSelection(
+export async function applyCombinationSelection(
   host: HarnessSelectionHost,
   session: Session,
   catalog: ExecutionCatalog,
@@ -679,109 +679,113 @@ export async function selectCombination(
   })
 }
 
-export async function selectModelHarness(
+export async function ensureModelHarnessDefinition(
   host: HarnessSelectionHost,
-  input: SelectModelHarnessRequest,
-): Promise<{ kind: string; sessionId: string; combination: string }> {
-  const sessionId = required(input.sessionId, 'sessionId')
+  input: Pick<SelectModelHarnessRequest, 'modelRef' | 'harnessRef' | 'setAsDefault'>,
+): Promise<{ catalog: ExecutionCatalog; definition: CombinationDefinition }> {
   const harnessRef = required(input.harnessRef, 'Harness ID')
   const provider = required(input.modelRef?.provider, '模型来源')
   const modelId = required(input.modelRef?.model, '模型 ID')
   const requestedModel: ModelRef = { provider, model: modelId }
   const requestedKey = executionModelRefKey(requestedModel)
+  let catalog = await host.executionCatalog()
+  const model = catalog.models.find((item) => executionModelRefKey(item.ref) === requestedKey)
+  if (!model?.available) throw Error(model?.reason ?? '模型未配置或凭据未就绪')
+  const harness = catalog.harnesses.find((item) => item.id === harnessRef)
+  const adapter = adapterFor(harnessRef, model.ref, host.modelSources, catalog.harnesses)
+  if (!harness || !adapter) throw Error('该模型与所选执行引擎尚无兼容适配器')
+  const availability = await adapter.available(
+    host.ctx,
+    host.adapterOptions(harness.command, harness.prefix),
+  )
+  if (!availability.available) throw Error(availability.reason ?? '执行引擎未就绪')
+  let definition = catalog.combinations.find(
+    (item) =>
+      item.enabled &&
+      executionModelRefKey(item.modelRef) === requestedKey &&
+      item.harnessRef === harnessRef,
+  )
+  if (!definition || (input.setAsDefault === true && !definition.isDefault)) {
+    await host.catalogStore.update((persisted) => {
+      const hasExistingDefault =
+        catalog.combinations.some(
+          (item) =>
+            item.enabled && item.isDefault && executionModelRefKey(item.modelRef) === requestedKey,
+        ) ||
+        persisted.combinations.some(
+          (item) =>
+            item.enabled && item.isDefault && executionModelRefKey(item.modelRef) === requestedKey,
+        )
+      const makeDefault = input.setAsDefault === true || !hasExistingDefault
+      const persistedMatches = (item: CombinationDefinition) =>
+        executionModelRefKey(item.modelRef) === requestedKey && item.harnessRef === harnessRef
+      const existingIndex = persisted.combinations.findIndex(persistedMatches)
+      const updated = persisted.combinations.map((item) => {
+        if (executionModelRefKey(item.modelRef) !== requestedKey) return item
+        if (makeDefault) return { ...item, isDefault: false, defaultDisabled: true }
+        return item
+      })
+      if (existingIndex >= 0) {
+        const target = updated[existingIndex]!
+        updated[existingIndex] = {
+          ...target,
+          enabled: true,
+          autoEnabledDisabled: false,
+          ...(makeDefault ? { isDefault: true, defaultDisabled: false } : {}),
+        }
+      } else {
+        const rawBaseId = `custom:${harnessRef}:${model.ref.provider}:${model.ref.model}`
+        const baseId =
+          rawBaseId.length <= 480
+            ? rawBaseId
+            : `custom:${harnessRef}:${createHash('sha256').update(rawBaseId).digest('hex').slice(0, 24)}`
+        const id = updated.some((item) => item.id === baseId)
+          ? `${baseId}:${randomUUID().slice(0, 8)}`
+          : baseId
+        const permissionPolicy = adapter.capabilities.permissions.includes('workspace')
+          ? 'workspace'
+          : adapter.capabilities.permissions.includes('read-only')
+            ? 'read-only'
+            : 'full-access'
+        updated.push({
+          id,
+          name: `${displayModelName(model.ref, model.name)} + ${harness.name}`,
+          modelRef: model.ref,
+          harnessRef,
+          permissionPolicy,
+          isDefault: makeDefault,
+          enabled: true,
+          generated: false,
+          autoEnabled: false,
+        })
+      }
+      return { catalog: { ...persisted, combinations: updated }, result: undefined }
+    })
+    host.notifyCatalogChanged()
+    catalog = await host.executionCatalog()
+    definition = catalog.combinations.find(
+      (item) =>
+        item.enabled &&
+        executionModelRefKey(item.modelRef) === requestedKey &&
+        item.harnessRef === harnessRef,
+    )
+  }
+  if (!definition) throw Error('未能激活所选模型与执行引擎组合')
+  return { catalog, definition }
+}
+
+export async function selectModelHarness(
+  host: HarnessSelectionHost,
+  input: SelectModelHarnessRequest,
+): Promise<{ kind: string; sessionId: string; combination: string }> {
+  const sessionId = required(input.sessionId, 'sessionId')
   return host.runSelectionChange(sessionId, async () => {
     await host.ready
     const session = host.ctx.sessions.get(asSessionId<SessionId>(sessionId))
     if (!session) throw Error('对话不存在')
     if (host.ctx.agents.get(session.id)?.status === 'running')
       throw Error('请等待当前轮次结束后切换组合')
-    let catalog = await host.executionCatalog()
-    const model = catalog.models.find((item) => executionModelRefKey(item.ref) === requestedKey)
-    if (!model?.available) throw Error(model?.reason ?? '模型未配置或凭据未就绪')
-    const harness = catalog.harnesses.find((item) => item.id === harnessRef)
-    const adapter = adapterFor(harnessRef, model.ref, host.modelSources, catalog.harnesses)
-    if (!harness || !adapter) throw Error('该模型与所选执行引擎尚无兼容适配器')
-    const availability = await adapter.available(
-      host.ctx,
-      host.adapterOptions(harness.command, harness.prefix),
-    )
-    if (!availability.available) throw Error(availability.reason ?? '执行引擎未就绪')
-    let definition = catalog.combinations.find(
-      (item) =>
-        item.enabled &&
-        executionModelRefKey(item.modelRef) === requestedKey &&
-        item.harnessRef === harnessRef,
-    )
-    if (!definition || (input.setAsDefault === true && !definition.isDefault)) {
-      await host.catalogStore.update((persisted) => {
-        const hasExistingDefault =
-          catalog.combinations.some(
-            (item) =>
-              item.enabled &&
-              item.isDefault &&
-              executionModelRefKey(item.modelRef) === requestedKey,
-          ) ||
-          persisted.combinations.some(
-            (item) =>
-              item.enabled &&
-              item.isDefault &&
-              executionModelRefKey(item.modelRef) === requestedKey,
-          )
-        const makeDefault = input.setAsDefault === true || !hasExistingDefault
-        const persistedMatches = (item: CombinationDefinition) =>
-          executionModelRefKey(item.modelRef) === requestedKey && item.harnessRef === harnessRef
-        const existingIndex = persisted.combinations.findIndex(persistedMatches)
-        const updated = persisted.combinations.map((item) => {
-          if (executionModelRefKey(item.modelRef) !== requestedKey) return item
-          if (makeDefault) return { ...item, isDefault: false, defaultDisabled: true }
-          return item
-        })
-        if (existingIndex >= 0) {
-          const target = updated[existingIndex]!
-          updated[existingIndex] = {
-            ...target,
-            enabled: true,
-            autoEnabledDisabled: false,
-            ...(makeDefault ? { isDefault: true, defaultDisabled: false } : {}),
-          }
-        } else {
-          const rawBaseId = `custom:${harnessRef}:${model.ref.provider}:${model.ref.model}`
-          const baseId =
-            rawBaseId.length <= 480
-              ? rawBaseId
-              : `custom:${harnessRef}:${createHash('sha256').update(rawBaseId).digest('hex').slice(0, 24)}`
-          const id = updated.some((item) => item.id === baseId)
-            ? `${baseId}:${randomUUID().slice(0, 8)}`
-            : baseId
-          const permissionPolicy = adapter.capabilities.permissions.includes('workspace')
-            ? 'workspace'
-            : adapter.capabilities.permissions.includes('read-only')
-              ? 'read-only'
-              : 'full-access'
-          updated.push({
-            id,
-            name: `${displayModelName(model.ref, model.name)} + ${harness.name}`,
-            modelRef: model.ref,
-            harnessRef,
-            permissionPolicy,
-            isDefault: makeDefault,
-            enabled: true,
-            generated: false,
-            autoEnabled: false,
-          })
-        }
-        return { catalog: { ...persisted, combinations: updated }, result: undefined }
-      })
-      host.notifyCatalogChanged()
-      catalog = await host.executionCatalog()
-      definition = catalog.combinations.find(
-        (item) =>
-          item.enabled &&
-          executionModelRefKey(item.modelRef) === requestedKey &&
-          item.harnessRef === harnessRef,
-      )
-    }
-    if (!definition) throw Error('未能激活所选模型与执行引擎组合')
+    const { catalog, definition } = await ensureModelHarnessDefinition(host, input)
     const applied = await applyCombinationSelection(host, session, catalog, definition)
     return { ...applied, combination: definition.id }
   })

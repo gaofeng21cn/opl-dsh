@@ -39,6 +39,18 @@ export const executionSettingsZh = {
   discoverySuffix: '（来自{source}）',
   configSourceLabel: '配置来源：{source}',
   capabilityNotesLabel: '能力说明：{notes}',
+  workflowSourceAntigravityPosix:
+    '{path}（GEMINI.md、Skills、MCP、Hooks；双端共享请放在 {path}/config/）',
+  workflowNotesAntigravityPosix:
+    '原生继承 Antigravity 工作区与全局配置；仅位于桌面私有目录的旧 MCP 需迁入共享 config 目录。Gateway 模式经 --settings 单次注入，支持 workspace 审批。',
+  workflowSourceAntigravityWin32: '套件隔离配置目录（Windows 保留 Git Bash Hook）',
+  workflowNotesAntigravityWin32: '模型由 OPL Gateway 单次注入；支持 workspace 审批与 full-access。',
+  workflowSourceCodex: '{path}（config.toml、项目信任、MCP）',
+  workflowNotesCodex:
+    '原生继承个人 Codex 配置与 MCP；模型与端点由 OPL Gateway 单次注入，支持官方 thread/list 发现与桌面会话接续。',
+  workflowSourceClaude: '{path}（CLAUDE.md、Skills、MCP、Hooks）',
+  workflowNotesClaude:
+    '原生继承 user/project/local 配置与用户 MCP；模型出口经单次 settings 锁回 OPL Gateway，支持官方 listSessions 桌面会话发现与接续。',
   candidateEntry: '另发现安装入口：{path}',
   candidateVersion: '（{version}）',
   candidateVerifyHint: '。确认下方路径后重新检测。',
@@ -237,6 +249,19 @@ export const executionSettingsEn: Record<ExecutionSettingsLocaleKey, string> = {
   discoverySuffix: ' ({source})',
   configSourceLabel: 'Config source: {source}',
   capabilityNotesLabel: 'Capabilities: {notes}',
+  workflowSourceAntigravityPosix:
+    '{path} (GEMINI.md, Skills, MCP, Hooks; shared assets belong in {path}/config/)',
+  workflowNotesAntigravityPosix:
+    'Inherits Antigravity workspace and global config; legacy MCPs stored only in the desktop private folder must move into shared config/. Gateway mode injects via one-shot --settings with workspace approvals.',
+  workflowSourceAntigravityWin32: 'Suite-isolated profile (preserves Windows Git Bash Hook)',
+  workflowNotesAntigravityWin32:
+    'Model injected by OPL Gateway per launch; supports workspace approvals and full-access.',
+  workflowSourceCodex: '{path} (config.toml, project trust, MCP)',
+  workflowNotesCodex:
+    'Inherits user Codex config and MCPs; model and endpoint injected by OPL Gateway per session, with official thread/list discovery and desktop session handoff.',
+  workflowSourceClaude: '{path} (CLAUDE.md, Skills, MCP, Hooks)',
+  workflowNotesClaude:
+    'Inherits user/project/local settings and MCPs; model routing locked to OPL Gateway via flag-level settings, with official listSessions discovery and handoff.',
   candidateEntry: 'Another installation found: {path}',
   candidateVersion: ' ({version})',
   candidateVerifyHint: '. Confirm the path below and re-detect.',

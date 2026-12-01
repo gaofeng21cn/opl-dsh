@@ -358,3 +358,35 @@
   composes: defaultAction;
   color: var(--dsw-alias-label-tertiary);
 }
+.desktopSessionsBox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.desktopSessionsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 7px;
+}
+.desktopSessionsActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.desktopSessionsList {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+.desktopSessionMeta {
+  color: var(--dsw-alias-label-caption);
+  font-size: 11px;
+  line-height: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -176,7 +176,24 @@ function harnessEnv(): NodeJS.ProcessEnv {
   codexGitBashRequested = kind === 'codex' && Boolean(patch.CODEX_NATIVE_GIT_BASH_PATH)
   harnessEnvCache = { ...process.env, ...patch }
   delete harnessEnvCache.ELECTRON_RUN_AS_NODE
+  if (kind === 'claude') {
+    delete harnessEnvCache.ANTHROPIC_AUTH_TOKEN
+    delete harnessEnvCache.CLAUDE_CODE_USE_BEDROCK
+    delete harnessEnvCache.CLAUDE_CODE_USE_VERTEX
+    delete harnessEnvCache.CLAUDE_CODE_USE_FOUNDRY
+  }
   return harnessEnvCache
+}
+
+function claudeGatewaySettingsEnv(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  return {
+    ...(env.ANTHROPIC_BASE_URL ? { ANTHROPIC_BASE_URL: env.ANTHROPIC_BASE_URL } : {}),
+    ...(env.ANTHROPIC_API_KEY ? { ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY } : {}),
+    ANTHROPIC_AUTH_TOKEN: '',
+    CLAUDE_CODE_USE_BEDROCK: '',
+    CLAUDE_CODE_USE_VERTEX: '',
+    CLAUDE_CODE_USE_FOUNDRY: '',
+  }
 }
 let child: ReturnType<typeof spawn> | undefined
 /** Collects the output of an in-flight, model-free shell probe. */
@@ -487,7 +504,9 @@ async function claudePrompt(prompt: NativePromptPart[], effort?: string) {
   const fullAccess = taskPermission === 'full-access'
   const disallowed = readonly
     ? ['Bash', 'Write', 'Edit', 'NotebookEdit', 'Agent', 'Task']
-    : ['Agent', 'Task']
+    : fullAccess
+      ? []
+      : ['Agent', 'Task']
   const abortController = new AbortController()
   let responseTimedOut = false
   let networkRetry = false
@@ -513,6 +532,8 @@ async function claudePrompt(prompt: NativePromptPart[], effort?: string) {
       env: harnessEnv(),
       // Inherit the user's official Claude Code rules, Skills, MCP and Hooks.
       settingSources: ['user', 'project', 'local'],
+      // Flag-level settings take precedence over ~/.claude/settings.json env overrides so Gateway routing stays intact.
+      settings: { env: claudeGatewaySettingsEnv() },
       ...(process.env.OPL_NATIVE_INSTRUCTIONS
         ? {
             systemPrompt: {
@@ -553,6 +574,7 @@ async function claudePrompt(prompt: NativePromptPart[], effort?: string) {
             credentials: {
               envVars: [
                 { name: 'ANTHROPIC_API_KEY', mode: 'deny' },
+                { name: 'ANTHROPIC_AUTH_TOKEN', mode: 'deny' },
                 { name: 'OPL_NATIVE_API_KEY', mode: 'deny' },
               ],
             },

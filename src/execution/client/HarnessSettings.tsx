@@ -36,6 +36,44 @@ function discoveryLabel(item: HarnessInstallation, t: ExecutionSettingsT): strin
   return ''
 }
 
+function formatWorkflowTransparency(
+  item: HarnessInstallation,
+  t: ExecutionSettingsT,
+): { source?: string; notes?: string } {
+  const inheritance = item.workflowInheritance
+  if (inheritance) {
+    if (inheritance.kind === 'antigravity-posix') {
+      const path = inheritance.configPath ?? '~/.gemini'
+      return {
+        source: t('workflowSourceAntigravityPosix', { path }),
+        notes: t('workflowNotesAntigravityPosix'),
+      }
+    }
+    if (inheritance.kind === 'antigravity-win32') {
+      return {
+        source: t('workflowSourceAntigravityWin32'),
+        notes: t('workflowNotesAntigravityWin32'),
+      }
+    }
+    if (inheritance.kind === 'codex') {
+      return {
+        source: t('workflowSourceCodex', { path: inheritance.configPath ?? '~/.codex' }),
+        notes: t('workflowNotesCodex'),
+      }
+    }
+    if (inheritance.kind === 'claude') {
+      return {
+        source: t('workflowSourceClaude', { path: inheritance.configPath ?? '~/.claude' }),
+        notes: t('workflowNotesClaude'),
+      }
+    }
+  }
+  return {
+    ...(item.configSource ? { source: item.configSource } : {}),
+    ...(item.capabilityNotes ? { notes: item.capabilityNotes } : {}),
+  }
+}
+
 function HarnessRow({
   item,
   busy,
@@ -63,6 +101,7 @@ function HarnessRow({
 }) {
   const status = statusOf(item, t)
   const discovery = discoveryLabel(item, t)
+  const transparency = formatWorkflowTransparency(item, t)
   return (
     <details className={rowCss.row} data-opl-harness-row={item.id}>
       <summary className={rowCss.summary}>
@@ -95,14 +134,14 @@ function HarnessRow({
             {discovery ? t('discoverySuffix', { source: discovery }) : ''}
           </p>
         )}
-        {item.configSource && (
+        {transparency.source && (
           <p className={rowCss.path} data-opl-harness-config-source={item.id}>
-            {t('configSourceLabel', { source: item.configSource })}
+            {t('configSourceLabel', { source: transparency.source })}
           </p>
         )}
-        {item.capabilityNotes && (
+        {transparency.notes && (
           <p className={css.muted} data-opl-harness-capability-notes={item.id}>
-            {t('capabilityNotesLabel', { notes: item.capabilityNotes })}
+            {t('capabilityNotesLabel', { notes: transparency.notes })}
           </p>
         )}
         {item.installedCandidate && (

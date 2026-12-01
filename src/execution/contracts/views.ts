@@ -50,4 +50,31 @@ export interface DesktopSessionDiscoveryResult {
   supported: boolean
   sessions: DesktopSessionSummary[]
   unsupportedReason?: string
+  /** External desktop session ID currently bound to the queried DSH conversation, if any. */
+  boundSessionId?: string
+  /** Whether the queried DSH conversation is eligible to bind/switch to a desktop session. */
+  canBind?: boolean
+  /** Actionable reason when `canBind === false`. */
+  cannotBindReason?: string
+}
+
+export interface DesktopSessionDiscoveryRequest {
+  harnessId: string
+  cwd?: string
+  sessionId?: string
+}
+
+export interface BindDesktopSessionRequest {
+  sessionId: string
+  harnessId: string
+  externalSessionId: string
+  title?: string
+}
+
+export interface BindDesktopSessionResult {
+  sessionId: string
+  harnessId: string
+  combination: string
+  externalSessionId: string
+  title: string
 }

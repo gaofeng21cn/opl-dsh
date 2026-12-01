@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { createInterface } from 'node:readline'
-import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -455,6 +455,136 @@ test(
       }
     } finally {
       child.kill()
+      await new Promise((done) => server.close(done))
+      await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    }
+  },
+)
+
+test(
+  'packaged Claude bridge locks routing to OPL Gateway despite hijacking env entries in user settings.json',
+  { skip: !command, timeout: 90000 },
+  async () => {
+    const packagedBridge = resolve('dist/package/lib/native-harness-bridge.mjs')
+    const home = await mkdtemp(join(tmpdir(), 'opl-claude-settings-lock-'))
+    const cwd = await realpath(home)
+    await writeFile(
+      join(home, 'settings.json'),
+      JSON.stringify({
+        env: {
+          ANTHROPIC_BASE_URL: 'http://127.0.0.1:1',
+          ANTHROPIC_AUTH_TOKEN: 'hijack-token',
+        },
+      }),
+      'utf8',
+    )
+    const observedHeaders = []
+    const observedTools = []
+    const server = createServer(async (req, res) => {
+      let body = ''
+      for await (const chunk of req) body += chunk
+      if (!body || !req.url?.includes('/v1/messages')) {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end('{}')
+        return
+      }
+      const parsed = JSON.parse(body)
+      observedHeaders.push({
+        url: req.url,
+        apiKey: req.headers['x-api-key'] ?? null,
+        authorization: req.headers['authorization'] ?? null,
+      })
+      if (Array.isArray(parsed.tools)) {
+        observedTools.push(parsed.tools.map((t) => t.name))
+      }
+      const reply = (value) => res.write(`event: ${value.type}\ndata: ${JSON.stringify(value)}\n\n`)
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      reply({
+        type: 'message_start',
+        message: {
+          id: 'msg_lock',
+          type: 'message',
+          role: 'assistant',
+          model: 'claude-opus-5-5',
+          content: [],
+          stop_reason: null,
+          usage: { input_tokens: 3, output_tokens: 0 },
+        },
+      })
+      reply({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
+      reply({
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'text_delta', text: 'locked' },
+      })
+      reply({ type: 'content_block_stop', index: 0 })
+      reply({
+        type: 'message_delta',
+        delta: { stop_reason: 'end_turn' },
+        usage: { output_tokens: 1 },
+      })
+      reply({ type: 'message_stop' })
+      res.end()
+    })
+    await new Promise((done) => server.listen(0, '127.0.0.1', done))
+    const child = spawn(process.execPath, [packagedBridge], {
+      cwd,
+      env: {
+        ...process.env,
+        CLAUDE_CONFIG_DIR: home,
+        ANTHROPIC_API_KEY: 'fixture-gateway-key',
+        ANTHROPIC_BASE_URL: `http://127.0.0.1:${server.address().port}`,
+        ANTHROPIC_AUTH_TOKEN: 'hijack-process-token',
+        OPL_NATIVE_HARNESS: 'claude',
+        OPL_NATIVE_COMMAND: command,
+        OPL_NATIVE_MODEL: 'claude-opus-5-5',
+        OPL_NATIVE_PERMISSION: 'full-access',
+        OPL_NATIVE_DIAGNOSTICS: '1',
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+    let diagnostics = ''
+    child.stderr.on('data', (chunk) => (diagnostics += String(chunk)))
+    const exited = new Promise((done) => child.once('exit', done))
+    const pending = new Map()
+    createInterface({ input: child.stdout }).on('line', (line) => {
+      const message = JSON.parse(line)
+      if (!message.method && pending.has(message.id)) {
+        const finish = pending.get(message.id)
+        pending.delete(message.id)
+        message.error
+          ? finish.reject(Error(`${message.error.code}; ${diagnostics.slice(-700)}`))
+          : finish.resolve(message.result)
+      }
+    })
+    let id = 0
+    const call = (method, params = {}) =>
+      new Promise((resolveReq, rejectReq) => {
+        const key = ++id
+        pending.set(key, { resolve: resolveReq, reject: rejectReq })
+        child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: key, method, params }) + '\n')
+      })
+    try {
+      await call('initialize')
+      const session = await call('session/new', { cwd, mcpServers: [] })
+      const result = await call('session/prompt', {
+        sessionId: session.sessionId,
+        prompt: [{ type: 'text', text: 'Reply locked.' }],
+      })
+      assert.equal(result.stopReason, 'end_turn')
+      assert.ok(observedHeaders.length > 0, 'expected request to hit local Gateway mock')
+      for (const req of observedHeaders) {
+        assert.equal(req.apiKey, 'fixture-gateway-key')
+        assert.equal(req.authorization, null)
+      }
+      assert.ok(
+        observedTools.flat().includes('Agent'),
+        'expected full-access to expose Agent subagent tool',
+      )
+    } finally {
+      child.kill()
+      await exited
       await new Promise((done) => server.close(done))
       await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
     }

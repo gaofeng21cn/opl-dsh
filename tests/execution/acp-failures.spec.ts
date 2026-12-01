@@ -56,6 +56,22 @@ it('reports a Gateway Gemini 502 with the upstream-specific message', async () =
   )
 })
 
+it('reports activeWriterConflict with the actionable desktop handoff message', async () => {
+  const instance = connect(`
+    require('node:readline').createInterface({input:process.stdin}).on('line', line => {
+      const request=JSON.parse(line)
+      process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:request.id,
+        error:{code:'HARNESS_EXECUTION',data:{service:'codex',errorName:'activeWriterConflict'}}})+'\\n')
+    })
+  `)
+  const failure = await instance.request('session/load', {}).catch((error) => error)
+  expect(failure).toBeInstanceOf(HarnessRequestError)
+  expect(failure.message).toContain(
+    '目标桌面会话正在另一端活跃执行，已停止接续；请等待另一端完成或停止后再试。',
+  )
+  expect(failure.message).toContain('activeWriterConflict')
+})
+
 it.each([
   {
     error: {

@@ -8,7 +8,6 @@ import type {
 import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { HarnessService } from './harness.ts'
-import { listDesktopSessions } from './desktop-sessions.ts'
 import type { HarnessProxy } from '../contracts/catalog.ts'
 import type { MessageEditSend, MessageEditState } from '../contracts/message-edit.ts'
 import type { SessionPromptValue } from '@deepseek-ai/dsh-api-session-controller/types'
@@ -18,7 +17,10 @@ import type {
   HarnessDetailRequest,
   HarnessDetailPage,
   HarnessTaskSummary,
+  DesktopSessionDiscoveryRequest,
   DesktopSessionDiscoveryResult,
+  BindDesktopSessionRequest,
+  BindDesktopSessionResult,
 } from '../contracts/views.ts'
 import type {
   ExecutionCatalog,
@@ -159,11 +161,13 @@ export class ExecutionService extends TypertRemoteService {
   }
   /** Read-only discovery of resumable official desktop sessions for a workspace (WP3). */
   @Remote('desktop-sessions')
-  desktopSessions(request: {
-    harnessId: string
-    cwd: string
-  }): Promise<DesktopSessionDiscoveryResult> {
-    return listDesktopSessions(request.harnessId, request.cwd)
+  desktopSessions(request: DesktopSessionDiscoveryRequest): Promise<DesktopSessionDiscoveryResult> {
+    return this.execution.desktopSessions(request)
+  }
+  /** Bind a resumable official desktop session to a blank DSH conversation and verify resume (WP3). */
+  @Remote('bind-desktop-session')
+  bindDesktopSession(request: BindDesktopSessionRequest): Promise<BindDesktopSessionResult> {
+    return this.execution.bindDesktopSession(request)
   }
   @Remote('engine-updates')
   engineUpdates(): Promise<EngineUpdateState> {

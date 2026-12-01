@@ -156,7 +156,17 @@ import type {
   HarnessSessionsPage,
   HarnessDetailRequest,
   HarnessDetailPage,
+  DesktopSessionDiscoveryRequest,
+  DesktopSessionDiscoveryResult,
+  BindDesktopSessionRequest,
+  BindDesktopSessionResult,
 } from '../contracts/views.ts'
+import {
+  listDesktopSessions,
+  supportsDesktopSessionDiscovery,
+  verifyClaudeDesktopSession,
+  type DesktopSessionDiscoveryOptions,
+} from './desktop-sessions.ts'
 import {
   catalogView,
   defaultExecutionCatalog,
@@ -174,11 +184,13 @@ import {
   type SelectionChangeState,
 } from './harness-types.ts'
 import {
+  applyCombinationSelection,
   assertMiniMaxNativeSelectionEnabled,
   bindRoleCombination,
   cliOwnsEffort,
   combinationFor,
   conversationEffort,
+  ensureModelHarnessDefinition,
   modelSelection,
   normalizeConversationSelection,
   reasoningPreflight,
@@ -610,6 +622,7 @@ export class HarnessService {
       resolveKey?: () => Promise<string | undefined>
       readOfm?: () => Promise<unknown>
       minimaxCodeEnabled?: () => boolean
+      desktopSessions?: DesktopSessionDiscoveryOptions
     } = {},
     private readonly conversations?: NativeHarnessConversations,
   ) {
@@ -1041,6 +1054,193 @@ export class HarnessService {
         return result
       }),
     )
+  }
+  async desktopSessions(
+    request: DesktopSessionDiscoveryRequest,
+  ): Promise<DesktopSessionDiscoveryResult> {
+    await this.ready
+    const harnessId = required(request?.harnessId, 'harnessId')
+    const catalog = await this.catalogStore.get()
+    const configuredCommand = catalog.harnesses.find((item) => item.id === harnessId)?.command
+    const options: DesktopSessionDiscoveryOptions = {
+      ...this.options.desktopSessions,
+      ...(configuredCommand ? { command: configuredCommand } : {}),
+    }
+    if (!request.sessionId) {
+      const cwd = required(request?.cwd, 'cwd')
+      return listDesktopSessions(harnessId, cwd, options)
+    }
+    const session = this.ctx.sessions.get(asSessionId<SessionId>(request.sessionId))
+    if (!session) throw Error('对话不存在')
+    const cwd = request.cwd?.trim() || this.currentWorkingDirectory(session)
+    if (!cwd) {
+      return {
+        harnessId,
+        supported: false,
+        sessions: [],
+        unsupportedReason: '当前对话尚未选择项目目录，无法发现桌面会话。',
+        canBind: false,
+        cannotBindReason: '请先选择项目目录。',
+      }
+    }
+    const selectedId = this.selections[session.id]
+    const bound =
+      [...this.records.values()].find(
+        (record) =>
+          record.nativeSessionId === session.id &&
+          record.harnessRef === harnessId &&
+          record.combination === selectedId,
+      ) ??
+      [...this.records.values()].find(
+        (record) => record.nativeSessionId === session.id && record.harnessRef === harnessId,
+      )
+    const running = this.ctx.agents.get(session.id)?.status === 'running'
+    const hasOfficialTurns = session.snapshotEvents().some((event) => event.type === 'turn/start')
+    const hasExternalTurns = [...this.records.values()].some(
+      (record) => record.nativeSessionId === session.id && record.turns.length > 0,
+    )
+    const canBind = !running && !hasOfficialTurns && !hasExternalTurns
+    const cannotBindReason = running
+      ? '请等待当前轮次结束后再接续桌面会话。'
+      : hasOfficialTurns || hasExternalTurns
+        ? '当前对话已产生消息记录；请新建空白对话后再接续其他桌面会话。'
+        : undefined
+    const listed = await listDesktopSessions(harnessId, cwd, options)
+    return {
+      ...listed,
+      ...(bound?.acpSessionId ? { boundSessionId: bound.acpSessionId } : {}),
+      canBind,
+      ...(cannotBindReason ? { cannotBindReason } : {}),
+    }
+  }
+  async bindDesktopSession(request: BindDesktopSessionRequest): Promise<BindDesktopSessionResult> {
+    const sessionId = required(request?.sessionId, 'sessionId')
+    const harnessId = required(request?.harnessId, 'harnessId')
+    const externalSessionId = required(request?.externalSessionId, 'externalSessionId')
+    if (!supportsDesktopSessionDiscovery(harnessId)) throw Error('此执行引擎暂不支持接续桌面会话')
+    if (/[\0\r\n]/u.test(externalSessionId) || externalSessionId.length > 256)
+      throw Error('桌面会话标识无效')
+    return this.runSelectionChange(sessionId, async () => {
+      await this.ready
+      if (this.disposed) throw Error('组合服务已关闭')
+      const session = this.ctx.sessions.get(asSessionId<SessionId>(sessionId))
+      if (!session) throw Error('对话不存在')
+      if (this.ctx.agents.get(session.id)?.status === 'running')
+        throw Error('请等待当前轮次结束后再接续桌面会话')
+      if (session.snapshotEvents().some((event) => event.type === 'turn/start'))
+        throw Error('当前对话已有消息记录；请新建空白对话后再接续桌面会话')
+      if (
+        [...this.records.values()].some(
+          (record) => record.nativeSessionId === session.id && record.turns.length > 0,
+        )
+      )
+        throw Error('当前对话已有执行记录；请新建空白对话后再接续桌面会话')
+      const cwd = await realpath(await this.ensureCurrentWorkingDirectory(session))
+      const selectionState = await this.modelSelection(session.id)
+      if (!selectionState.current) throw Error('请先选择模型后再接续桌面会话')
+      const autoReview = this.isAutoReviewOrigin({ kind: 'dsh', sessionId: session.id })
+      if (autoReview && !['codex', 'claude'].includes(harnessId))
+        throw new HarnessConfigurationError(
+          '此 Harness 尚无已验证的官方 Auto Review 接口，请选择其他权限模式。',
+        )
+      const { catalog, definition } = await ensureModelHarnessDefinition(this.selectionHost(), {
+        modelRef: {
+          provider: selectionState.current.provider,
+          model: selectionState.current.model,
+        },
+        harnessRef: harnessId,
+      })
+      if (harnessId === 'claude') {
+        const valid = await verifyClaudeDesktopSession(
+          externalSessionId,
+          cwd,
+          this.options.desktopSessions,
+        )
+        if (!valid) throw Error('未在当前项目目录中找到指定的 Claude 桌面会话')
+      }
+      const binding = this.conversationBinding(session, definition, cwd)
+      const existing = [...this.records.values()].find(
+        (record) => record.nativeSessionId === session.id && record.combination === definition.id,
+      )
+      if (existing) {
+        const prevActive = this.active.get(existing.id)
+        if (prevActive?.turn) throw Error('请等待当前轮次结束后再接续桌面会话')
+        if (prevActive && existing.acpSessionId !== externalSessionId) {
+          await prevActive.acp?.dispose()
+          await prevActive.bridgeStop?.()
+          this.active.delete(existing.id)
+        }
+      }
+      const id =
+        existing?.id ??
+        `harness-${hash([{ kind: 'dsh', sessionId: session.id }, binding.taskId, cwd, definition.id]).slice(0, 24)}`
+      const cleanTitle = request.title
+        ?.replace(/[\r\n\0]+/g, ' ')
+        .trim()
+        .slice(0, 120)
+      const prevAcpSessionId = existing?.acpSessionId
+      const prevTitle = existing?.title
+      const prevSandbox = existing?.sandbox
+      const prevAutoReview = existing?.externalAutoReview
+      const record: HarnessSession = existing ?? {
+        id,
+        combination: definition.id,
+        harnessRef: definition.harnessRef,
+        modelRef: definition.modelRef,
+        cwd,
+        origin: { kind: 'dsh', sessionId: session.id },
+        sandbox: binding.sandbox,
+        ...(['codex', 'claude'].includes(definition.harnessRef)
+          ? { externalAutoReview: autoReview }
+          : {}),
+        nativeSessionId: session.id,
+        acpSessionId: externalSessionId,
+        title: cleanTitle || definition.name,
+        createdAt: now(),
+        updatedAt: now(),
+        turns: [],
+      }
+      if (existing) {
+        existing.acpSessionId = externalSessionId
+        existing.sandbox = binding.sandbox
+        if (['codex', 'claude'].includes(definition.harnessRef))
+          existing.externalAutoReview = autoReview
+        if (cleanTitle) existing.title = cleanTitle
+      }
+      this.records.set(record.id, record)
+      try {
+        await this.connect(record)
+      } catch (error) {
+        const failedActive = this.active.get(record.id)
+        if (failedActive) {
+          await failedActive.acp?.dispose()
+          await failedActive.bridgeStop?.()
+          this.active.delete(record.id)
+        }
+        if (!existing) {
+          this.records.delete(record.id)
+        } else {
+          existing.acpSessionId = prevAcpSessionId!
+          existing.title = prevTitle!
+          existing.sandbox = prevSandbox!
+          if (prevAutoReview === undefined) delete existing.externalAutoReview
+          else existing.externalAutoReview = prevAutoReview
+        }
+        throw error
+      }
+      await this.save(record)
+      if (this.selections[session.id] !== definition.id) {
+        await applyCombinationSelection(this.selectionHost(), session, catalog, definition)
+      }
+      this.changed(record)
+      return {
+        sessionId: session.id,
+        harnessId,
+        combination: definition.id,
+        externalSessionId,
+        title: record.title,
+      }
+    })
   }
   async updateHarness(id: string) {
     return this.runtimeMaintenance.admit(() => this.updateHarnessAdmitted(id))
