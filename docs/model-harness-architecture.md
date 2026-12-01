@@ -2,15 +2,30 @@
 
 OPL DSH 在官方桌面上提供账号自动配置、Harness 管理和组合选择。模型配置继续由 DSH 保存，官方 DSH 和外部 Harness 分别执行各自的 Agent 循环。
 
-能力边界按官方 `0.2.3-alpha.2` 公开接口核对，检查日期为 2026-11-23。官方已有能力交给官方插件和持久状态；OPL 只维护当前用户任务仍需要的差额。具体复用情况、迁移范围与后续撤除条件见[官方能力复用检查](dsh-reuse-audit.md)。
+## 外部 Harness 的本机工作环境
+
+**OPL DSH 是使用多个 Agent 的统一入口和工作台。本机已安装某个 Harness 的官方桌面版时，默认用户会同时使用两个入口。OPL DSH 应自动复用该桌面版已经安装和配置的工作环境，使用户在同一项目中从任一入口发起任务时，都能沿用熟悉的工作流。** 本节是仓库接入、修改和评审外部 Harness 时的设计依据。
+
+| 用户的选择 | 配置归属与适配要求 |
+| --- | --- |
+| 在哪个项目工作 | 由所选 Harness 按桌面版的加载顺序解析用户规则和项目规则，例如 Antigravity 的 `GEMINI.md`、Codex 的 `AGENTS.md`。 |
+| 用哪些能力完成任务 | Skills、MCP、插件、Hooks 及其启停状态由各 Harness 的原生入口维护。用户在桌面改一次，之后从 DSH 新开任务就应生效，无需导入、同步或再配一份。 |
+| 哪些操作需要确认 | 适配器应遵循项目的信任设置和用户授权。桌面上需要确认的动作，在 DSH 中也应能批准或拒绝。会话显式选择的更严格权限优先。 |
+| 用哪个模型、走谁的额度 | 模型来源提供本次调用的模型、端点和凭据。选择 OPL Gateway 时，请求和用量归 Gateway，桌面版中配置的工作流继续由对应 Harness 加载。适配器应通过官方接口把来源选择限定在本次调用，保留桌面原有设置。 |
+
+适配器优先使用能加载桌面有效配置的官方接口，可以通过 CLI、SDK 或本机服务执行。本机只有 CLI 时，沿用该 CLI 已有的原生环境。DSH 可以单独保存会话映射、交付记录和临时文件。若官方接口无法提供某项桌面能力，应在对应适配说明中列明影响的任务和平台。
+
+**首个验收场景是 OPL Gateway + Gemini + Antigravity。DSH 侧只需 Gateway 的模型凭据。** 在同一项目从两个入口分别运行同一项任务，核对实际生效的规则、被调用的 Skill 与 MCP、触发的 Hook，以及拒绝操作后的结果，并从请求记录确认 DSH 这一侧走 Gateway。随后仅在桌面修改一条规则或停用一个工具，从 DSH 新开任务复测。跨入口接续桌面已有对话需另行验证原会话 ID、历史与执行状态。
 
 ## 数据职责
+
+能力边界按官方 `0.2.3-alpha.2` 公开接口核对，检查日期为 2026-11-23。官方已有能力交给官方插件和持久状态；OPL 只维护当前用户任务仍需要的差额。具体复用情况、迁移范围与后续撤除条件见[官方能力复用检查](dsh-reuse-audit.md)。
 
 | 对象                | 唯一配置位置                                 | 内容                                                              |
 | ------------------- | -------------------------------------------- | ----------------------------------------------------------------- |
 | Gateway 账号与分组  | Gateway 账号服务、DSH 凭据服务               | 登录、用量、分组权限、本机激活、各分组 Key、同步错误              |
 | 模型                | DSH profile 设置与 LLM 注册表                | 来源、模型 ID、名称、能力、分组路由和协议                         |
-| Harness             | OPL Harness 目录                             | 程序身份、可执行文件、适配器；安装路径和版本来自本机检测          |
+| Harness 程序        | OPL Harness 目录                             | 程序身份、可执行文件、适配器；安装路径和版本来自本机检测          |
 | 组合                | `execution-catalog.json`                     | `modelRef`、`harnessRef`、`permissionPolicy`、默认与启用状态      |
 | 对话                | 官方 Session 或外部 ACP 会话                 | 项目、实际模型与 Harness、权限、历史及协作关联                    |
 | 原生子任务与团队    | 官方 Subagent / Team                         | 原生父子身份、local spawn/fork、消息、roster、task DAG 与生命周期 |
@@ -79,7 +94,9 @@ MiniMax 官方账号与 mcode ACP 专用集成的开关归唯一偏好 `opl-exec
 
 每个原生对话选中的组合 ID 保存在 OPL 自有的 `combination-selection.json`，用于重启后区分同一模型的多个自定义组合，冷会话通过公开 `session.projections` 读取。
 
-执行器使用官方 DSH、Grok Build、本机 Codex CLI 的 app-server，以及官方 Claude Agent SDK 驱动的本机 Claude Code，Codex 与 Claude 的配置及会话保存在套件自有目录。OPL Gateway Gemini 默认组合使用 Gemini 4 Carbon 或 Gemini 4 Hydrogen 搭配 Antigravity。两者也可配合 Pi，OpenCode 可手动配对。具体协议和推理边界见[外部 Harness 适配](harness-adaptation.md)。Antigravity 暂仅支持本机管理；Claude Code 的官方 SDK 思考增量独立显示，不显示签名。
+当前 Gateway Gemini 的 Antigravity 组合通过官方 `agy acp` 执行，为每个会话指定独立的 `GEMINI_CLI_HOME`，仅接受完全访问。Codex CLI 的 app-server 和由官方 Claude Agent SDK 驱动的 Claude Code 也使用套件自有的配置及会话目录。这些适配器与桌面工作流的一致性仍待按[本机工作环境的验收场景](#外部-harness-的本机工作环境)验证。
+
+Gateway 的 Gemini 4 Carbon 和 Hydrogen 默认搭配 Antigravity，也可配合 Pi 或手动配合 OpenCode。Antigravity 暂仅支持本机管理。Claude Code 的官方 SDK 思考增量独立显示，不显示签名。具体协议和推理边界见[外部 Harness 适配](harness-adaptation.md)。
 
 图片经官方附件服务接收与读取；外部轮次只持久化附件引用，发送时编码，要求模型来源与 CLI 均声明支持图片（Grok Build `1.0.46` 除外，按已验证版本识别）。各 Harness 协作工具与 Codex Skill 可先查询可用组合再按组合 ID 派发。官方具名 Subagent provider 与 `preset/persona` 适合固定配置的一次性任务，不替代需要连续会话、流式工具或交付验收的组合目录。
 

@@ -2,6 +2,8 @@
 
 模型来源由现有模型供应商及「OPL Gateway」入口管理；执行程序检测、组合绑定、网络代理与跨引擎协作统一位于「执行引擎与协作」页。增加来源不需要增加设置页，也不自动改变现有模型的默认 Harness。
 
+适配器的配置归属、桌面工作流复用原则和验收场景见[外部 Harness 的本机工作环境](model-harness-architecture.md#外部-harness-的本机工作环境)。
+
 ## 显式来源注册
 
 `ctx.oplExternalModelSources.register(ctx, source)` 允许来源插件声明精确的模型与外部 Harness 配对。`source.provider` 使用官方 LLM 注册表的原始 Provider ID；`supports(harness, ref)` 声明配对，`resolve(harness, ref)` 在 Host 返回 `baseURL`、实际 `model`、`apiKey` 和 `protocol`（`responses`、`messages` 或 `chat`，必须与适配器一致）。凭据由来源插件读取，不进入公开模型目录或组合配置。
