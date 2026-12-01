@@ -32,6 +32,17 @@ OPL DSH 在保持**官方 DeepSeek Harness 轻量化增强套件**工程形态�
 4. **透明展示，零重复维护**
    - DSH 设置页仅透明展示当前命中的官方程序路径、版本、配置来源及已知能力差异，不要求用户在 DSH 中维护第二份规则、Skill 或 MCP 清单。
 
+### 2.1 原来做法、目标做法与达成逻辑
+
+| 维度 | 原来做法 | 目标做法 | 为什么能达成 |
+| --- | --- | --- | --- |
+| 模型入口 | DSH 通过回环代理提供 Gateway 模型，但同时给每个 Antigravity 会话创建独立配置目录。 | OPL Gateway 只负责本次会话的模型、端点与临时凭据，官方 Harness 仍从自己的用户环境启动。 | Gateway 代理继续掌握模型流量，`--settings` 只做一次性模型提供方覆盖，不替换 Harness 的工作流目录。 |
+| 规则与能力 | 会话级 `GEMINI_CLI_HOME` 隔离目录只包含 DSH 写入的设置，个人规则、Skill、MCP 与 Hook 可能不可见。 | macOS/Linux 复用用户实际 `HOME` 与 `GEMINI_CLI_HOME`，Windows 保留现有隔离 Hook，逐个平台验证。 | 官方 `agy` 按自己的配置发现规则和扩展，用户在桌面版配置一次即可被同一 Harness 读取。 |
+| 权限审批 | 统一传入 `--dangerously-skip-permissions`，桌面端需要确认的动作不会回到 DSH。 | `full-access` 才跳过审批，`workspace` 不传跳过参数，由 ACP `session/request_permission` 回到 DSH 原生审批。 | 复用官方 Harness 的权限决策和已有 ACP 审批闭环，模型执行与用户授权仍由各自负责人处理。 |
+| Harness 配置 | OPL 适配器可能为不同执行器准备自己的配置目录和注入项。 | 每个 Harness 保留自己的规则、Skill、MCP、插件、Hook 与信任状态，OPL 只保存模型 × Harness 执行组合。 | 配置的唯一负责人仍是对应官方 Harness，DSH 不需要复制或同步另一套工作流状态。 |
+| DSH 角色 | DSH 更像把官方 CLI 输出接进聊天窗口的包装层。 | DSH 是统一入口和工作台，负责选择模型与 Harness、承接流式输出、审批和跨 Harness 协作。 | 官方 Harness 继续执行 Agent 循环和工具，DSH 只补充 Gateway 接入、组合调度、审批承接与协作编排。 |
+| 验收方式 | 只验证 CLI 能启动、模型路由能返回和桥接单测通过。 | 同一个项目、同一个任务分别从桌面版和 DSH 执行，再验证规则、Skill、MCP、Hook、审批、热修改与会话恢复。 | 只有同一官方运行时的真实行为对照，才能证明“工作流一致”；单元测试只证明桥接契约本身。 |
+
 ## 3. 与既有仓库红线的对齐
 
 升级为 Agent 中台不改变 [AGENTS.md](../AGENTS.md) 与 [OPL Flow 控制塔与桌面底部体验约定](opl-flow-workbench-integration.md) 确立的轻量化工程边界：
