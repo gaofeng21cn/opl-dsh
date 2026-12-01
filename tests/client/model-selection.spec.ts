@@ -701,6 +701,11 @@ async function pluginFixture(
         openSession = vi.fn()
       })(provider, 'uiWorkspace')
       new (class extends Service {
+        beginNavigation() {
+          return new AbortController().signal
+        }
+      })(provider, 'layout')
+      new (class extends Service {
         register() {
           return () => {}
         }
@@ -728,7 +733,7 @@ async function pluginFixture(
   let client!: Context
   await ctx.plugin({
     name: 'client-root',
-    inject: ['slots', 'sessions', 'remote', 'locale'],
+    inject: ['slots', 'sessions', 'remote', 'locale', 'layout'],
     apply(scope: Context) {
       client = scope
     },

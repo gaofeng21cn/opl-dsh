@@ -23,6 +23,7 @@ import { defaultExecutionCatalog, ExecutionCatalogStore } from '../../src/execut
 import { installConversationRequest } from '../../src/execution/host/conversation-request.ts'
 import { assertOfmModelAvailable } from '../../src/execution/host/model-admission.ts'
 import { testPeerConnection } from '../test-peer.ts'
+import { HarnessSessionStore } from '../../src/execution/host/session-store.ts'
 
 const provider = 'our-free-model'
 const ling = 'inclusionai/ling-3.1-flash-1019-free'
@@ -201,6 +202,31 @@ it('validates a non-OFM frozen selection without opening the execution catalog',
   ).rejects.toThrow('模型选择已改变')
   expect(catalog).not.toHaveBeenCalled()
   expect(f.read).not.toHaveBeenCalled()
+})
+
+it('creates and initializes a blank Session while external history is still restoring', async () => {
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<[]>()
+  vi.spyOn(HarnessSessionStore.prototype, 'load').mockImplementationOnce(() => {
+    entered.resolve()
+    return release.promise
+  })
+  try {
+    const f = await fixture(ling, 'kilo', false, true, { initialize: false })
+    await entered.promise
+    const directory = vi
+      .spyOn(f.service, 'executionCatalog')
+      .mockRejectedValue(new Error('directory offline'))
+    const created = await f.service.createProjectlessSession()
+    expect(created.sessionId).toMatch(/^session-/)
+    await f.initialize()
+    expect(f.selection.current).toEqual({ provider, model: ling })
+    expect(directory).not.toHaveBeenCalled()
+    expect(f.read).not.toHaveBeenCalled()
+    expect(f.wire).not.toHaveBeenCalled()
+  } finally {
+    release.resolve([])
+  }
 })
 
 function nativeSelection(f: Awaited<ReturnType<typeof fixture>>) {

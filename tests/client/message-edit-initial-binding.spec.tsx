@@ -274,6 +274,7 @@ async function fixture() {
         views: { entries: () => [], subscribe: () => () => {} },
       })
       new StubService(provider, 'uiWorkspace', { openSession: vi.fn() })
+      new StubService(provider, 'layout', { beginNavigation: () => new AbortController().signal })
     },
   })
   await ctx.plugin(officialController())
@@ -281,7 +282,7 @@ async function fixture() {
   let suite!: cordis.Context
   await ctx.plugin({
     name: 'fixture-client',
-    inject: ['sessions', 'remote', 'slots', 'locale'],
+    inject: ['sessions', 'remote', 'slots', 'locale', 'layout'],
     apply(client: cordis.Context) {
       sessions = client.sessions
       suite = client

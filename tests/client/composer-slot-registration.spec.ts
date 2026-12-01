@@ -185,6 +185,7 @@ describe('composer slot registrations', () => {
           startSession: vi.fn(async () => 'session-1'),
           openSession: vi.fn(),
         })
+        new StubService(provider, 'layout', { beginNavigation: () => new AbortController().signal })
         new StubService(provider, 'configForms', {
           get: () => ({
             getSnapshot: () => ({ value: {} }),
@@ -215,6 +216,7 @@ describe('composer slot registrations', () => {
         'sessions',
         'uiConversation',
         'uiWorkspace',
+        'layout',
         'configForms',
         'remote.oplExecution',
         'remote.session',

@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import {
   allowProjectlessSessions,
+  createProjectlessSession,
+  isProjectlessSession,
   protectEditBranchesFromNewSession,
 } from '../../src/execution/client/fresh-session.ts'
 import type { StopEditState } from '../../src/execution/contracts/stop-edit.ts'
@@ -13,6 +15,20 @@ const sessionId = (value: string) =>
   value as Awaited<
     ReturnType<Parameters<typeof protectEditBranchesFromNewSession>[0]['connectWorkspace']>
   >
+
+it('uses the official fresh-create path and marks the identity returned by the controller', async () => {
+  const create = vi.fn(async (request: { cwd?: string; sessionId?: string }) => {
+    if (request.sessionId !== undefined)
+      throw Error('reusable identity requires a cold persistence read')
+    return sessionId('official-minted-projectless')
+  })
+  const reserve = vi.fn(async () => ({ cwd: 'C:/isolated/tasks/reserved', sessionId: 'reserved' }))
+  const id = await createProjectlessSession({ create }, reserve)
+  expect(create).toHaveBeenCalledExactlyOnceWith({ cwd: 'C:/isolated/tasks/reserved' })
+  expect(id).toBe('official-minted-projectless')
+  expect(isProjectlessSession(id)).toBe(true)
+  expect(isProjectlessSession('reserved')).toBe(false)
+})
 
 function state(editSourceSessionId?: string): StopEditState {
   return {
@@ -193,5 +209,86 @@ it('leaves workspace-targeted new sessions on the official path', () => {
   workspace.startSession(workspaceId)
   expect(original).toHaveBeenCalledExactlyOnceWith(workspaceId, undefined)
   expect(createProjectless).not.toHaveBeenCalled()
+  dispose()
+})
+
+it('cancels prior workspace navigation and does not let a stale projectless result replace a later choice', async () => {
+  let navigation = new AbortController()
+  const previous = navigation.signal
+  const begin = () => {
+    navigation.abort()
+    navigation = new AbortController()
+    return navigation.signal
+  }
+  const result = Promise.withResolvers<ReturnType<typeof sessionId>>()
+  const create = vi.fn(() => result.promise)
+  const workspace = {
+    startSession: vi.fn(() => {
+      begin()
+    }),
+    openSession: vi.fn(),
+  }
+  const dispose = allowProjectlessSessions(workspace, create, begin)
+  workspace.startSession('' as never)
+  expect(previous.aborted).toBe(true)
+  workspace.startSession('' as never)
+  expect(create).toHaveBeenCalledTimes(1)
+  workspace.startSession(workspaceId as never)
+  result.resolve(sessionId('late-projectless'))
+  await result.promise
+  await Promise.resolve()
+  expect(workspace.openSession).not.toHaveBeenCalled()
+  dispose()
+})
+
+it('routes the official workspace picker through projectless creation and preserves its before-open callback', async () => {
+  const originalOpen = vi.fn(async () => {})
+  const openSession = vi.fn()
+  const workspace = { startSession: vi.fn(), openSession, openWorkspace: originalOpen }
+  const beforeOpen = vi.fn()
+  const dispose = allowProjectlessSessions(workspace, async () => sessionId('projectless-picker'))
+  await workspace.openWorkspace('' as never, beforeOpen)
+  expect(beforeOpen).toHaveBeenCalledExactlyOnceWith('projectless-picker')
+  expect(openSession).toHaveBeenCalledExactlyOnceWith('projectless-picker')
+  expect(beforeOpen.mock.invocationCallOrder[0]).toBeLessThan(
+    openSession.mock.invocationCallOrder[0]!,
+  )
+  await workspace.openWorkspace(workspaceId, beforeOpen)
+  expect(originalOpen).toHaveBeenCalledExactlyOnceWith(workspaceId, beforeOpen, undefined)
+  dispose()
+  expect(workspace.openWorkspace).toBe(originalOpen)
+})
+
+it('holds the conversation binding through draft adoption and releases it after navigation', async () => {
+  const calls: string[] = []
+  const workspace = { startSession: vi.fn(), openSession: vi.fn(() => calls.push('open')) }
+  const dispose = allowProjectlessSessions(
+    workspace,
+    async () => sessionId('bound'),
+    () => new AbortController().signal,
+    () => {
+      calls.push('retain')
+      return {
+        release: () => {
+          calls.push('release')
+        },
+      }
+    },
+  )
+  await dispose.openProjectless(() => {
+    calls.push('adopt')
+  })
+  expect(calls).toEqual(['retain', 'adopt', 'open'])
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(calls).toEqual(['retain', 'adopt', 'open', 'release'])
+  calls.length = 0
+  await expect(
+    dispose.openProjectless(() => {
+      throw Error('adoption failed')
+    }),
+  ).rejects.toThrow('adoption failed')
+  expect(calls).toEqual(['retain'])
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(calls).toEqual(['retain', 'release'])
   dispose()
 })

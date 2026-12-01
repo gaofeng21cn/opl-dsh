@@ -36,6 +36,17 @@ export function isProjectlessSession(sessionId: string): boolean {
 type WorkspaceId = Parameters<UiWorkspace['connectWorkspace']>[0]
 type SessionId = Awaited<ReturnType<UiWorkspace['connectWorkspace']>>
 
+/** Create a fresh official Session without a reusable-identity persistence probe. */
+export async function createProjectlessSession(
+  sessions: Pick<ISessions, 'create'>,
+  reserve: () => Promise<{ cwd: string }>,
+): Promise<SessionId> {
+  const { cwd } = await reserve()
+  const sessionId = await sessions.create({ cwd })
+  markProjectlessSession(sessionId)
+  return sessionId
+}
+
 /**
  * Guard the public blank-Session resolver without changing direct Session navigation.
  * @param workspace - official Workspace navigation service.
@@ -91,11 +102,43 @@ export function protectEditBranchesFromNewSession(
  * @returns disposer restoring the original start action.
  */
 export function allowProjectlessSessions(
-  workspace: Pick<UiWorkspace, 'startSession' | 'openSession'>,
+  workspace: Pick<UiWorkspace, 'startSession' | 'openSession'> &
+    Partial<Pick<UiWorkspace, 'openWorkspace'>>,
   createProjectless: () => Promise<SessionId>,
-): () => void {
+  beginNavigation: () => AbortSignal = () => new AbortController().signal,
+  retain: (id: SessionId) => { release: () => void } = () => ({ release() {} }),
+): (() => void) & { openProjectless: (beforeOpen?: (id: SessionId) => void) => Promise<void> } {
   const original = workspace.startSession
+  const originalOpen = workspace.openWorkspace
   let disposed = false
+  let pending: { signal: AbortSignal; promise: Promise<void> } | undefined
+  const openProjectless = (beforeOpen?: (id: SessionId) => void): Promise<void> => {
+    if (pending && !pending.signal.aborted) return pending.promise
+    const signal = beginNavigation()
+    const attempt = { signal, promise: Promise.resolve() }
+    pending = attempt
+    attempt.promise = createProjectless()
+      .then((sessionId) => {
+        if (disposed || signal.aborted) return
+        const reference = retain(sessionId)
+        try {
+          beforeOpen?.(sessionId)
+          if (!disposed && !signal.aborted) workspace.openSession(sessionId)
+        } finally {
+          // The official navigation call installs its main reference
+          // synchronously, but the conversation input binding is published on
+          // the following client turn. Keep the creation reference alive for
+          // that turn; releasing it here can leave the composer in the
+          // official "choose a workspace" state even though the new Session
+          // is already visible in the sidebar.
+          setTimeout(() => reference.release(), 0)
+        }
+      })
+      .finally(() => {
+        if (pending === attempt) pending = undefined
+      })
+    return attempt.promise
+  }
   const start: UiWorkspace['startSession'] = (workspaceId, options) => {
     const projectless =
       (workspaceId === '' || workspaceId === undefined) &&
@@ -105,19 +148,22 @@ export function allowProjectlessSessions(
       original.call(workspace, workspaceId, options)
       return
     }
-    void createProjectless()
-      .then((sessionId) => {
-        if (!disposed) {
-          workspace.openSession(sessionId)
-        }
-      })
-      .catch((error) => {
-        if (!disposed) console.warn('projectless Session creation failed:', error)
-      })
+    void openProjectless().catch((error) => {
+      if (!disposed) console.warn('projectless Session creation failed:', error)
+    })
+  }
+  const open: UiWorkspace['openWorkspace'] = (id, beforeOpen, options) => {
+    if (id === '' && options?.agentPreset === undefined) return openProjectless(beforeOpen)
+    return originalOpen!.call(workspace, id, beforeOpen, options)
   }
   workspace.startSession = start
-  return () => {
-    disposed = true
-    if (workspace.startSession === start) workspace.startSession = original
-  }
+  if (originalOpen) workspace.openWorkspace = open
+  return Object.assign(
+    () => {
+      disposed = true
+      if (workspace.startSession === start) workspace.startSession = original
+      if (originalOpen && workspace.openWorkspace === open) workspace.openWorkspace = originalOpen
+    },
+    { openProjectless },
+  )
 }

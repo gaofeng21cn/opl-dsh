@@ -60,9 +60,10 @@ import {
   installMessageEditNavigation,
   messageEditDefinition,
 } from './message-edit-view.ts'
-import { allowProjectlessSessions, markProjectlessSession } from './fresh-session.ts'
+import { allowProjectlessSessions, createProjectlessSession } from './fresh-session.ts'
 import {
   installProjectlessOfficialComposer,
+  installProjectlessContent,
   installProjectlessWorkspaceChoice,
   PROJECTLESS_COMPOSER_NAMESPACE,
   projectlessComposerZh,
@@ -81,6 +82,7 @@ export interface ClientConfig {
 
 export const inject = [
   'slots',
+  'layout',
   'locale',
   'sessions',
   'uiConversation',
@@ -276,19 +278,19 @@ export function apply(ctx: Context, config: ClientConfig = {}): void {
   })
   const workspace = ctx.uiWorkspace
   const sessions = ctx.sessions
-  ctx.effect(() =>
-    allowProjectlessSessions(workspace, async () => {
-      // Reserve the projectless path in the OPL Host, then let the official
-      // Session Controller create/adopt the exact identity and publish it to
-      // the navigator before the Workspace service retains it.
-      const result = await call('projectless-session')
-      const sessionId = await sessions.create({
-        sessionId: result.sessionId as SessionId,
-        cwd: result.cwd,
-      })
-      markProjectlessSession(sessionId)
-      return sessionId
-    }),
+  const projectlessNavigation = allowProjectlessSessions(
+    workspace,
+    () => createProjectlessSession(sessions, () => call('projectless-session')),
+    () => ctx.layout.beginNavigation(),
+    (id) => sessions.retain(id, { source: 'controllerOperation', facets: { conversation: true } }),
+  )
+  ctx.effect(() => projectlessNavigation)
+  ctx.slots.inject('main.conversation', () =>
+    installProjectlessContent(
+      () => ctx.slots.entries('main.conversation'),
+      (listener) => ctx.slots.subscribe('main.conversation', listener),
+      projectlessNavigation.openProjectless,
+    ),
   )
   ctx.effect(() => installMessageEditViews(ctx.uiConversation.views))
   ctx.effect(() => installMessageEditNavigation(ctx))
@@ -503,7 +505,6 @@ export function apply(ctx: Context, config: ClientConfig = {}): void {
     installProjectlessWorkspaceChoice(
       () => slots.entries('conversation.hero.workspace'),
       (listener) => slots.subscribe('conversation.hero.workspace', listener),
-      () => workspace.startSession('' as Parameters<typeof workspace.startSession>[0]),
       () => composerText('projectless'),
     ),
   )

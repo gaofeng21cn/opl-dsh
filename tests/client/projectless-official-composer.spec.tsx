@@ -7,6 +7,7 @@ import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComposerBarProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   installProjectlessOfficialComposer,
+  installProjectlessContent,
   installProjectlessUngroupedPlus,
   installProjectlessWorkspaceChoice,
 } from '../../src/execution/client/ProjectlessOfficialComposer.tsx'
@@ -287,4 +288,33 @@ describe('official ungrouped sidebar action adapter', () => {
     expect(stopPropagation).toHaveBeenCalledOnce()
     dispose()
   })
+})
+
+it('routes the resident conversation callback without replacing normal workspace navigation', async () => {
+  const core = new SlotCore()
+  core.register(
+    { name: 'root', children: { 'main.conversation': { kind: 'single', scope: 'root' } } },
+    () => null,
+  )
+  const original = () => null
+  core.register({ name: 'main.conversation' }, original)
+  const openProjectless = vi.fn(async () => {})
+  const openWorkspace = vi.fn(async () => {})
+  const dispose = installProjectlessContent(
+    () => core.entries('main.conversation'),
+    (listener) => core.subscribe('main.conversation', listener),
+    openProjectless,
+  )
+  const wrapped = core.entries('main.conversation')[0]!.component as (
+    props: object,
+  ) => ReactElement<{ openWorkspace: (id: string, adopt: () => void) => Promise<void> }>
+  const element = wrapped({ openWorkspace })
+  const adopt = () => {}
+  await element.props.openWorkspace('', adopt)
+  expect(openProjectless).toHaveBeenCalledExactlyOnceWith(adopt)
+  expect(openWorkspace).not.toHaveBeenCalled()
+  await element.props.openWorkspace('real', adopt)
+  expect(openWorkspace).toHaveBeenCalledExactlyOnceWith('real', adopt)
+  dispose()
+  expect(core.entries('main.conversation')[0]!.component).toBe(original)
 })
