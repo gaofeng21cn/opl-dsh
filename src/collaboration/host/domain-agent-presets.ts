@@ -1,8 +1,8 @@
 import { execFile as execFileCallback } from 'node:child_process'
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import { createConnection } from 'node:net'
 import { homedir } from 'node:os'
-import { isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PresetDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
@@ -33,7 +33,24 @@ export interface DomainAgentDefinition {
   shortcutId: string
   visibleEntry: string
   requiredSkillIds: string[]
+  /** Absolute Package install root used to resolve declared Skill paths. */
+  installRoot: string
+  /** Primary Skill root scanned by the official skill-filesystem plugin. */
   skillsDirectory: string
+  /** Every Skill root; `agent/primary_skill` layouts resolve to `<install>/agent`. */
+  skillDirectories: string[]
+  /** Exact declared Skill locations for Framework v2 packages. */
+  skills: DomainAgentSkill[]
+}
+
+export interface DomainAgentSkill {
+  id: string
+  /** `bundle` = `<directory>/SKILL.md`; `file` = flat `<name>.md`. */
+  kind: 'bundle' | 'file'
+  /** Absolute instruction file read by the official skill provider. */
+  instructionFile: string
+  /** Absolute directory the provider scans; its direct child is the Skill. */
+  root: string
 }
 
 type Exec = typeof execFile
@@ -68,6 +85,56 @@ const validSkillId = (value: unknown): string => {
   throw Error('OPL 智能体或 Skill 标识无效')
 }
 
+const SKILL_FILE = 'SKILL.md'
+
+const inside = (root: string, candidate: string): boolean => {
+  const relPath = relative(root, candidate)
+  return (
+    relPath.length > 0 &&
+    !relPath.startsWith(`..${sep}`) &&
+    relPath !== '..' &&
+    !isAbsolute(relPath)
+  )
+}
+
+/**
+ * Resolve one declared `provides.skills[].path` against the Package install root.
+ * The path must stay inside that root; `agent/primary_skill` and flat Markdown
+ * layouts are supported, while an escaping, empty, or malformed path is rejected.
+ */
+function resolveDeclaredSkill(installRoot: string, row: Record<string, unknown>): DomainAgentSkill {
+  const id = validSkillId(row.id ?? row.name)
+  const declared = text(row.path)
+  if (!declared) throw Error('OPL Skill 路径缺失')
+  const absolute = isAbsolute(declared) ? resolve(declared) : resolve(installRoot, declared)
+  if (!inside(installRoot, absolute)) throw Error('OPL Skill 路径越界')
+  if (absolute.endsWith('.md')) {
+    if (basename(absolute) === SKILL_FILE) {
+      const directory = dirname(absolute)
+      if (!inside(installRoot, directory)) throw Error('OPL Skill 路径越界')
+      return { id, kind: 'bundle', instructionFile: absolute, root: dirname(directory) }
+    }
+    return { id, kind: 'file', instructionFile: absolute, root: dirname(absolute) }
+  }
+  return {
+    id,
+    kind: 'bundle',
+    instructionFile: join(absolute, SKILL_FILE),
+    root: dirname(absolute),
+  }
+}
+
+/** Resolve a Package's declared Skills against its install root; empty when nothing is declared. */
+export function resolveDomainAgentSkills(
+  installRoot: string,
+  provides: unknown,
+): DomainAgentSkill[] {
+  return records(object(provides).skills).map((row) => resolveDeclaredSkill(installRoot, row))
+}
+
+const skillRootsOf = (agent: DomainAgentDefinition): string[] =>
+  agent.skillDirectories.length > 0 ? agent.skillDirectories : [agent.skillsDirectory]
+
 /** Read only launch-ready, explicitly visible standard Agents from the canonical App projection. */
 export function parseDomainAgentProjection(
   input: unknown,
@@ -100,15 +167,23 @@ export function parseDomainAgentProjection(
     if (pkg && pkg.enabled === false) continue
     const status = statuses.get(packageId) ?? {}
     const readiness = object(entry.readiness)
-    const launchAllowed = readiness.launch_allowed ?? status.launch_allowed
-    const operationalReady = readiness.operational_ready ?? status.operational_ready
+    const statusReadiness = object(status.readiness)
+    const launchAllowed =
+      readiness.launch_allowed ?? status.launch_allowed ?? statusReadiness.launch_allowed
+    const operationalReady =
+      readiness.operational_ready ?? status.operational_ready ?? statusReadiness.operational_ready
+    const codexVisible = entry.codex_visible ?? status.codex_visible
+    const dependency = object(entry.dependency_readiness)
+    const dependencyStatus = text(dependency.status)
     if (
       entry.installed !== true ||
       entry.activated !== true ||
-      entry.codex_visible !== true ||
+      codexVisible !== true ||
       (status.launch_state !== undefined && text(status.launch_state) !== 'ready') ||
       launchAllowed !== true ||
-      operationalReady !== true
+      operationalReady !== true ||
+      (dependencyStatus.length > 0 && dependencyStatus !== 'ready') ||
+      strings(dependency.missing_package_ids).length > 0
     )
       continue
     const configuredCarrier = object(entry.configured_carrier)
@@ -165,15 +240,28 @@ export function parseDomainAgentProjection(
       )
         continue
       try {
-        const rawSkills = strings(object(entry.capability_metadata).required_skill_ids)
-        const v2Skills =
-          rawSkills.length > 0
-            ? rawSkills
-            : records(object(pkg?.provides).skills).map((skill) => skill.id ?? skill.name)
-        const requiredSkillIds = [
-          ...new Set(v2Skills.map((item) => validSkillId(item)).filter(Boolean)),
-        ] as string[]
-        if (!requiredSkillIds.length) continue
+        const declared = records(object(pkg?.provides).skills)
+        let requiredSkillIds: string[]
+        let skillsDirectory: string
+        let skillDirectories: string[]
+        let skills: DomainAgentSkill[]
+        if (declared.length > 0) {
+          // Framework v2 package manifests declare exact Skill locations. Resolve
+          // every one inside the install root; a single escaping path disqualifies
+          // the Agent instead of silently widening the exposed Skill surface.
+          skills = resolveDomainAgentSkills(pluginSourcePath, pkg?.provides)
+          requiredSkillIds = [...new Set(skills.map((skill) => skill.id))]
+          skillDirectories = [...new Set(skills.map((skill) => skill.root))]
+          skillsDirectory = skillDirectories[0] ?? join(pluginSourcePath, 'skills')
+        } else {
+          // v1 projections only expose required Skill ids and a conventional root.
+          const rawSkills = strings(object(entry.capability_metadata).required_skill_ids)
+          requiredSkillIds = [...new Set(rawSkills.map((item) => validSkillId(item)))]
+          if (!requiredSkillIds.length) continue
+          skillsDirectory = join(pluginSourcePath, 'skills')
+          skillDirectories = [skillsDirectory]
+          skills = []
+        }
         result.push({
           packageId,
           name: localized(entry.display_name_i18n, text(entry.display_name) || packageId),
@@ -181,7 +269,10 @@ export function parseDomainAgentProjection(
           shortcutId,
           visibleEntry: validId(visibleEntry, VISIBLE_ENTRY_ID),
           requiredSkillIds,
-          skillsDirectory: join(pluginSourcePath, 'skills'),
+          installRoot: pluginSourcePath,
+          skillsDirectory,
+          skillDirectories,
+          skills,
         })
       } catch {
         // A malformed package remains its owner's repair responsibility; do not expose it.
@@ -318,6 +409,7 @@ export function domainAgentPresetId(packageId: string): string {
 /** Build an official preset while leaving Package execution and quality authority with their owners. */
 export function domainAgentPresetDefinition(agent: DomainAgentDefinition): PresetDefinition {
   const skills = [...new Set([...agent.requiredSkillIds, agent.visibleEntry])]
+  const skillRoots = [...new Set(skillRootsOf(agent))]
   const prefix = [
     `You are ${agent.name}, an OPL standard Agent (package ${agent.packageId}).`,
     agent.description,
@@ -362,7 +454,7 @@ export function domainAgentPresetDefinition(agent: DomainAgentDefinition): Prese
       {
         id: 'skill-filesystem',
         name: '@deepseek-ai/dsh-skill-filesystem',
-        config: { customSkillDirs: [agent.skillsDirectory] },
+        config: { customSkillDirs: skillRoots },
       },
       { id: 'tool-skill', name: '@deepseek-ai/dsh-tool-skill' },
       { id: 'command-goal', name: '@deepseek-ai/dsh-command-goal' },
@@ -448,6 +540,28 @@ export function domainAgentPresetDefinition(agent: DomainAgentDefinition): Prese
 
 const REFRESH_INTERVAL_MS = 60_000
 
+/** Return why the Agent's declared Skills cannot be exposed, or `null` when every one is readable. */
+async function unreadableSkill(agent: DomainAgentDefinition): Promise<string | null> {
+  for (const root of skillRootsOf(agent)) {
+    if (!(await stat(root).catch(() => undefined))?.isDirectory())
+      return `Skill 根目录不可读: ${root}`
+  }
+  if (agent.skills.length === 0) return null
+  const installRoot = await realpath(agent.installRoot).catch(() => undefined)
+  if (!installRoot) return `Package 安装目录不可读: ${agent.installRoot}`
+  for (const skill of agent.skills) {
+    if (!(await stat(skill.instructionFile).catch(() => undefined))?.isFile())
+      return `Skill 文件不可读: ${skill.id}`
+    if (skill.kind === 'bundle') {
+      if (!(await stat(dirname(skill.instructionFile)).catch(() => undefined))?.isDirectory())
+        return `Skill 目录不可读: ${skill.id}`
+    }
+    const resolvedSkill = await realpath(skill.instructionFile).catch(() => undefined)
+    if (!resolvedSkill || !inside(installRoot, resolvedSkill)) return `Skill 路径越界: ${skill.id}`
+  }
+  return null
+}
+
 function domainAgentFingerprint(agent: DomainAgentDefinition): string {
   return JSON.stringify([
     agent.name,
@@ -455,7 +569,10 @@ function domainAgentFingerprint(agent: DomainAgentDefinition): string {
     agent.shortcutId,
     agent.visibleEntry,
     agent.requiredSkillIds,
+    agent.installRoot,
     agent.skillsDirectory,
+    agent.skillDirectories,
+    agent.skills,
   ])
 }
 
@@ -538,10 +655,11 @@ export class DomainAgentPresetService {
         continue
       }
       if (this.disposed) return
-      if (!(await stat(wantedAgent.agent.skillsDirectory).catch(() => undefined))?.isDirectory()) {
+      const unreadable = await unreadableSkill(wantedAgent.agent)
+      if (unreadable) {
         if (!this.disposed)
           console.warn(
-            `[opl-collaboration] ${wantedAgent.agent.packageId} 的 Skill 目录不可读，未注册预设`,
+            `[opl-collaboration] ${wantedAgent.agent.packageId} 的 Skill 不可读（${unreadable}），未注册预设`,
           )
         continue
       }

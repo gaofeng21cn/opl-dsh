@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -16,6 +16,7 @@ import {
 
 const carrierDirectory = resolve('fixtures', 'opl', 'plugins', 'med-autoscience')
 const skillsDirectory = join(carrierDirectory, 'skills')
+const skillFile = (directory: string) => join(directory, 'SKILL.md')
 
 const cleanups: Array<() => Promise<unknown>> = []
 afterEach(async () => {
@@ -73,6 +74,10 @@ function projection(overrides: Record<string, unknown> = {}): any {
   }
 }
 
+function v2Projection(overrides: Record<string, unknown> = {}): any {
+  return projection({ configured_carrier: null, capability_metadata: {}, ...overrides })
+}
+
 describe('OPL domain Agent projection', () => {
   it('reads only ready, visible standard Agents and their exact Skill route', () => {
     expect(parseDomainAgentProjection(projection())).toEqual([
@@ -83,7 +88,10 @@ describe('OPL domain Agent projection', () => {
         shortcutId: 'research',
         visibleEntry: 'med-autoscience',
         requiredSkillIds: ['med-autoscience'],
+        installRoot: carrierDirectory,
         skillsDirectory,
+        skillDirectories: [skillsDirectory],
+        skills: [],
       },
     ])
   })
@@ -146,7 +154,7 @@ describe('OPL domain Agent projection', () => {
         package_id: 'mas',
         enabled: true,
         install_path: carrierDirectory,
-        provides: { skills: [{ id: 'med-autoscience' }] },
+        provides: { skills: [{ id: 'med-autoscience', path: './skills/med-autoscience' }] },
       },
     ]
     expect(parseDomainAgentProjection(value, packages)).toEqual([
@@ -157,7 +165,17 @@ describe('OPL domain Agent projection', () => {
         shortcutId: 'research',
         visibleEntry: 'med-autoscience:med-autoscience',
         requiredSkillIds: ['med-autoscience'],
+        installRoot: carrierDirectory,
         skillsDirectory,
+        skillDirectories: [skillsDirectory],
+        skills: [
+          {
+            id: 'med-autoscience',
+            kind: 'bundle',
+            instructionFile: skillFile(join(skillsDirectory, 'med-autoscience')),
+            root: skillsDirectory,
+          },
+        ],
       },
     ])
   })
@@ -212,7 +230,9 @@ describe('OPL domain Agent projection', () => {
                       package_id: 'mas',
                       enabled: true,
                       install_path: carrierDirectory,
-                      provides: { skills: [{ id: 'med-autoscience' }] },
+                      provides: {
+                        skills: [{ id: 'med-autoscience', path: './skills/med-autoscience' }],
+                      },
                     },
                   ],
                 },
@@ -239,7 +259,17 @@ describe('OPL domain Agent projection', () => {
         shortcutId: 'research',
         visibleEntry: 'med-autoscience:med-autoscience',
         requiredSkillIds: ['med-autoscience'],
+        installRoot: carrierDirectory,
         skillsDirectory,
+        skillDirectories: [skillsDirectory],
+        skills: [
+          {
+            id: 'med-autoscience',
+            kind: 'bundle',
+            instructionFile: skillFile(join(skillsDirectory, 'med-autoscience')),
+            root: skillsDirectory,
+          },
+        ],
       },
     ])
   })
@@ -252,6 +282,128 @@ describe('OPL domain Agent projection', () => {
     ['not Codex visible', { codex_visible: false }],
   ])('does not expose %s Packages', (_label, patch) => {
     expect(parseDomainAgentProjection(projection(patch))).toEqual([])
+  })
+
+  it('fails closed without authoritative visibility and readiness fields', () => {
+    const missingVisibility = projection()
+    delete missingVisibility.app_state.agent_packages.directory.entries[0].codex_visible
+    missingVisibility.app_state.agent_packages.directory.entries[0].readiness = {
+      status: 'installed',
+    }
+    expect(parseDomainAgentProjection(missingVisibility)).toEqual([])
+
+    const callableOnly = projection()
+    const entry = callableOnly.app_state.agent_packages.directory.entries[0]
+    delete entry.codex_visible
+    delete entry.readiness
+    entry.presence = { present: true, callable: true }
+    expect(parseDomainAgentProjection(callableOnly)).toEqual([])
+
+    const statusOnly = projection()
+    const statusEntry = statusOnly.app_state.agent_packages.directory.entries[0]
+    delete statusEntry.readiness
+    statusOnly.app_state.agent_packages.status_index.packages.mas.launch_allowed = true
+    statusOnly.app_state.agent_packages.status_index.packages.mas.operational_ready = true
+    expect(parseDomainAgentProjection(statusOnly)).toHaveLength(1)
+
+    const nestedStatus = projection()
+    delete nestedStatus.app_state.agent_packages.directory.entries[0].readiness
+    nestedStatus.app_state.agent_packages.status_index.packages.mas.readiness = {
+      launch_allowed: true,
+      operational_ready: true,
+    }
+    expect(parseDomainAgentProjection(nestedStatus)).toHaveLength(1)
+  })
+
+  it('excludes Agents whose dependency readiness is not clean', () => {
+    expect(
+      parseDomainAgentProjection(
+        projection({ dependency_readiness: { status: 'missing', missing_package_ids: ['dep'] } }),
+      ),
+    ).toEqual([])
+    expect(
+      parseDomainAgentProjection(
+        projection({ dependency_readiness: { status: 'ready', missing_package_ids: ['dep'] } }),
+      ),
+    ).toEqual([])
+    expect(
+      parseDomainAgentProjection(
+        projection({ dependency_readiness: { status: 'ready', missing_package_ids: [] } }),
+      ),
+    ).toHaveLength(1)
+  })
+
+  it('rejects escaping or missing declared Skill paths', () => {
+    const packages = (path: string) => [
+      {
+        package_id: 'mas',
+        enabled: true,
+        install_path: carrierDirectory,
+        provides: { skills: [{ id: 'med-autoscience', path }] },
+      },
+    ]
+    for (const path of ['../outside', './skills/../../outside', '/etc/skills', '']) {
+      expect(parseDomainAgentProjection(v2Projection(), packages(path))).toEqual([])
+    }
+  })
+
+  it('resolves the agent/primary_skill layout into its scan root and exact SKILL.md', () => {
+    const [agent] = parseDomainAgentProjection(v2Projection(), [
+      {
+        package_id: 'mas',
+        enabled: true,
+        install_path: carrierDirectory,
+        provides: { skills: [{ id: 'med-autoscience', path: './agent/primary_skill' }] },
+      },
+    ])
+    expect(agent).toEqual(
+      expect.objectContaining({
+        installRoot: carrierDirectory,
+        skillsDirectory: join(carrierDirectory, 'agent'),
+        skillDirectories: [join(carrierDirectory, 'agent')],
+        skills: [
+          {
+            id: 'med-autoscience',
+            kind: 'bundle',
+            instructionFile: join(carrierDirectory, 'agent', 'primary_skill', 'SKILL.md'),
+            root: join(carrierDirectory, 'agent'),
+          },
+        ],
+      }),
+    )
+  })
+
+  it('resolves every declared Skill and deduplicates their scan roots', () => {
+    const [agent] = parseDomainAgentProjection(v2Projection(), [
+      {
+        package_id: 'mas',
+        enabled: true,
+        install_path: carrierDirectory,
+        provides: {
+          skills: [
+            { id: 'med-autoscience', path: './skills/med-autoscience' },
+            { id: 'medical-writing', path: './skills/medical-writing' },
+            { id: 'primary', path: './agent/primary_skill' },
+          ],
+        },
+      },
+    ])
+    expect(agent?.requiredSkillIds).toEqual(['med-autoscience', 'medical-writing', 'primary'])
+    expect(agent?.skillDirectories).toEqual([skillsDirectory, join(carrierDirectory, 'agent')])
+    expect(agent?.skills).toHaveLength(3)
+  })
+
+  it('never exposes an extension Package as a standard-agent preset', () => {
+    expect(parseDomainAgentProjection(projection({ package_role: 'extension' }))).toEqual([])
+    expect(
+      parseDomainAgentProjection(
+        projection({
+          package_role: 'extension',
+          codex_visible: true,
+          readiness: { launch_allowed: true, operational_ready: true },
+        }),
+      ),
+    ).toEqual([])
   })
 
   it('respects the canonical home shortcut visibility preference', () => {
@@ -360,7 +512,10 @@ describe('DomainAgentPresetService', () => {
       shortcutId: 'research',
       visibleEntry: 'med-autoscience',
       requiredSkillIds: ['med-autoscience'],
+      installRoot: directory,
       skillsDirectory: directory,
+      skillDirectories: [directory],
+      skills: [],
     }
   }
 
@@ -410,5 +565,113 @@ describe('DomainAgentPresetService', () => {
     resolveRead([await agent()])
     await Promise.all([refreshing, disposing])
     expect(registered.size).toBe(0)
+  })
+
+  async function v2Install(): Promise<string> {
+    const directory = await mkdtemp(join(tmpdir(), 'opl-domain-v2-'))
+    cleanups.push(() => rm(directory, { recursive: true, force: true }))
+    return directory
+  }
+
+  async function writeSkill(directory: string): Promise<void> {
+    await mkdir(directory, { recursive: true })
+    await writeFile(
+      skillFile(directory),
+      '---\nname: med-autoscience\ndescription: test skill\n---\n\nBody.\n',
+    )
+  }
+
+  function v2Agent(install: string, path: string): DomainAgentDefinition {
+    const [definition] = parseDomainAgentProjection(v2Projection(), [
+      {
+        package_id: 'mas',
+        enabled: true,
+        install_path: install,
+        provides: { skills: [{ id: 'med-autoscience', path }] },
+      },
+    ])
+    expect(definition).toBeDefined()
+    return definition!
+  }
+
+  it('registers a Framework v2 Agent from its declared Skill locations', async () => {
+    const install = await v2Install()
+    await writeSkill(join(install, 'skills', 'med-autoscience'))
+    const definition = v2Agent(install, './skills/med-autoscience')
+    const preset = domainAgentPresetDefinition(definition)
+    expect(preset.plugins).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'skill-filesystem',
+          config: { customSkillDirs: [join(install, 'skills')] },
+        }),
+      ]),
+    )
+    const { ctx, registered } = fixture()
+    await new DomainAgentPresetService(ctx).refresh(async () => [definition])
+    expect(registered.get('opl-agent-mas')).toBeDefined()
+  })
+
+  it('registers the agent/primary_skill layout and rejects a missing Skill file', async () => {
+    const install = await v2Install()
+    await writeSkill(join(install, 'agent', 'primary_skill'))
+    const definition = v2Agent(install, './agent/primary_skill')
+    expect(definition.skillDirectories).toEqual([join(install, 'agent')])
+    const first = fixture()
+    await new DomainAgentPresetService(first.ctx).refresh(async () => [definition])
+    expect(first.registered.get('opl-agent-mas')).toBeDefined()
+
+    await rm(skillFile(join(install, 'agent', 'primary_skill')))
+    const second = fixture()
+    await new DomainAgentPresetService(second.ctx).refresh(async () => [definition])
+    expect(second.registered.size).toBe(0)
+  })
+
+  it('requires every declared Skill before registering a multi-Skill Agent', async () => {
+    const install = await v2Install()
+    await writeSkill(join(install, 'skills', 'med-autoscience'))
+    await writeSkill(join(install, 'skills', 'medical-writing'))
+    const [definition] = parseDomainAgentProjection(v2Projection(), [
+      {
+        package_id: 'mas',
+        enabled: true,
+        install_path: install,
+        provides: {
+          skills: [
+            { id: 'med-autoscience', path: './skills/med-autoscience' },
+            { id: 'medical-writing', path: './skills/medical-writing' },
+          ],
+        },
+      },
+    ])
+    expect(definition?.skills).toHaveLength(2)
+    const first = fixture()
+    await new DomainAgentPresetService(first.ctx).refresh(async () => [definition!])
+    expect(first.registered.get('opl-agent-mas')).toBeDefined()
+
+    await rm(skillFile(join(install, 'skills', 'medical-writing')), { force: true })
+    const second = fixture()
+    await new DomainAgentPresetService(second.ctx).refresh(async () => [definition!])
+    expect(second.registered.size).toBe(0)
+  })
+
+  it('rejects a declared Skill that escapes the install root through a symlink', async () => {
+    const install = await v2Install()
+    const outside = await v2Install()
+    await writeSkill(join(outside, 'med-autoscience'))
+    await mkdir(join(install, 'skills'), { recursive: true })
+    await symlink(join(outside, 'med-autoscience'), join(install, 'skills', 'med-autoscience'))
+    const definition = v2Agent(install, './skills/med-autoscience')
+    const { ctx, registered } = fixture()
+    await new DomainAgentPresetService(ctx).refresh(async () => [definition])
+    expect(registered.size).toBe(0)
+  })
+
+  it('still registers a v1 Agent from the conventional skills root', async () => {
+    const definition = await agent()
+    await writeSkill(join(definition.skillsDirectory, 'med-autoscience'))
+    const { ctx, registered } = fixture()
+    await new DomainAgentPresetService(ctx).refresh(async () => [definition])
+    expect(registered.get('opl-agent-mas')).toBeDefined()
   })
 })
