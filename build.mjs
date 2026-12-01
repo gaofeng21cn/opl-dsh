@@ -335,6 +335,7 @@ for (const file of [
   'setup.mjs',
   'native-shell-pending.cjs',
   'desktop-platform.mjs',
+  'mac-desktop.mjs',
   'update.mjs',
   'update-discovery.mjs',
   'update-errors.mjs',

@@ -40,6 +40,30 @@ interface Updater {
     options: { signal: AbortSignal; expectedVersion: string },
   ): Promise<unknown>
   cancelPreparedUpdate(root: string): Promise<void>
+  preparedUpdateNeedsReplacement(root: string): Promise<boolean>
+}
+
+interface MacDesktop {
+  desktopPid: number
+  userDataDir: string | null
+}
+
+interface MacUpdateRunner {
+  inspectMacDesktop(
+    application: string,
+    profileHome: string,
+    hostPid: number,
+  ): Promise<{ available: boolean; otherProfile?: boolean; desktop?: MacDesktop }>
+  prepareUnattendedTransaction(input: {
+    root: string
+    application: string
+    profileHome: string
+    desktop: MacDesktop & { origin: 'macos'; hostPid: number }
+  }): Promise<{ id: string; nonce: string; ownerPid: number }>
+  launchUpdateRunner(
+    root: string,
+    lease: { id: string; nonce: string; ownerPid: number },
+  ): Promise<unknown>
 }
 
 /** Preserve a failed launch for its current pending plan, including after a cache reset. */
@@ -94,6 +118,18 @@ export function updateOperations(ctx: Context): UpdateOperations {
   }
   const updater = async (installed: Installed): Promise<Updater> =>
     (await import(pathToFileURL(join(installed.release, 'update.mjs')).href)) as Updater
+  const macRunner = async (installed: Installed): Promise<MacUpdateRunner> =>
+    (await import(
+      pathToFileURL(join(installed.release, 'update-runner.mjs')).href
+    )) as MacUpdateRunner
+  const nativeDesktop = async (installed: Installed) =>
+    process.platform === 'darwin'
+      ? (await macRunner(installed)).inspectMacDesktop(
+          installed.app,
+          installed.profileHome,
+          process.pid,
+        )
+      : undefined
   let versionCache: { key: string; version: string } | undefined
   const actualInstallation = async (): Promise<Installed> => {
     const receipt = await installation()
@@ -150,10 +186,14 @@ export function updateOperations(ctx: Context): UpdateOperations {
       if (!(await ctx.oplUpdateRuntime.inspect())) return 'busy'
       const current = await installation()
       try {
-        const state = (await desktop(current, 'inspect')) as {
-          available: boolean
-          otherProfile?: boolean
-        }
+        const native = await nativeDesktop(current)
+        const state =
+          native?.desktop || native?.otherProfile
+            ? native
+            : ((await desktop(current, 'inspect')) as {
+                available: boolean
+                otherProfile?: boolean
+              })
         if (state.otherProfile) return 'other-profile'
         return state.available ? null : 'desktop-unavailable'
       } catch {
@@ -164,19 +204,29 @@ export function updateOperations(ctx: Context): UpdateOperations {
       const release = await ctx.oplUpdateRuntime.freeze()
       try {
         const current = await installation()
-        const value = (await desktop(current, 'prepare')) as { id: string; nonce: string }
-        if (!value || !/^[a-f0-9-]{36}$/.test(value.id) || !/^[a-f0-9-]{36}$/.test(value.nonce))
-          throw Error('Invalid update handoff')
-        ctx.oplUpdateRuntime.shutdownTarget({
-          root: current.suiteRoot,
-          id: value.id,
-          nonce: value.nonce,
-        })
-        await desktop(current, 'handoff', { id: value.id, transactionNonce: value.nonce })
+        const native = await nativeDesktop(current)
+        if (native?.otherProfile) throw Error('仍有其他工作区正在运行')
+        if (native?.desktop) {
+          const runner = await macRunner(current)
+          const lease = await runner.prepareUnattendedTransaction({
+            root: current.suiteRoot,
+            application: current.app,
+            profileHome: current.profileHome,
+            desktop: { ...native.desktop, origin: 'macos', hostPid: process.pid },
+          })
+          ctx.oplUpdateRuntime.shutdownTarget({ root: current.suiteRoot, ...lease })
+          await runner.launchUpdateRunner(current.suiteRoot, lease)
+        } else {
+          const value = (await desktop(current, 'prepare')) as { id: string; nonce: string }
+          if (!value || !/^[a-f0-9-]{36}$/.test(value.id) || !/^[a-f0-9-]{36}$/.test(value.nonce))
+            throw Error('Invalid update handoff')
+          ctx.oplUpdateRuntime.shutdownTarget({ root: current.suiteRoot, ...value })
+          await desktop(current, 'handoff', { id: value.id, transactionNonce: value.nonce })
+        }
         const guard = setTimeout(() => {
           release()
           ctx.oplUpdateRuntime.failed()
-        }, 45_000)
+        }, 65_000)
         guard.unref()
         ctx.effect(() => () => clearTimeout(guard))
       } catch (error) {
@@ -214,6 +264,10 @@ export function updateOperations(ctx: Context): UpdateOperations {
       ).readPreparedUpdate(installed.suiteRoot, installed.officialVersion)
       if (!pending) armed = undefined
       return pending?.version ?? null
+    },
+    preparedUpdateNeedsReplacement: async () => {
+      const installed = await installation()
+      return (await updater(installed)).preparedUpdateNeedsReplacement(installed.suiteRoot)
     },
     armPending: async () => {
       const installed = await actualInstallation()

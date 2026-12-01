@@ -96,7 +96,7 @@ function desktopProcesses(application) {
 }
 
 /** Join the official Desktop's profile-initialization lock without taking over another owner. */
-async function profileLock(profileHome) {
+export async function reserveDesktopProfile(profileHome) {
   const path = join(await realpath(join(profileHome, 'profiles/desktop')), 'lock')
   for (let attempt = 0; attempt < 2; attempt++) {
     let handle
@@ -145,7 +145,10 @@ export async function armPostExitUpdate({
       profileHome,
     },
   )
-  if (resolve(current.app) !== resolve(application) || current.release !== dirname(script))
+  if (
+    resolve(current.app) !== resolve(application) ||
+    (await realpath(current.release)) !== dirname(script)
+  )
     throw updateFailureError(Error('更新进程与当前安装不匹配'), 'apply', 'installation')
   if (
     !Number.isSafeInteger(hostPid) ||
@@ -227,7 +230,7 @@ export async function runPostExitUpdate(
     (async (home) => {
       const access = await acquireSuiteMaintenance(root)
       try {
-        return await profileLock(home)
+        return await reserveDesktopProfile(home)
       } finally {
         await access.release()
       }

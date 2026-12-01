@@ -291,7 +291,7 @@ export function UpdatesSection({
                     {t(preparing ? 'preparing' : 'prepare')}
                   </Button>
                 )}
-                {!status?.localCandidate && !pendingOutdated && (
+                {!status?.localCandidate && (
                   <Button variant="outline" disabled={!writable} onClick={() => void applyNow()}>
                     {t(operation === 'apply' ? 'applying' : 'applyNow')}
                   </Button>

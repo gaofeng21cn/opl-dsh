@@ -1648,7 +1648,7 @@ it('shows distinct engine update label opening the Updates page, and applies app
   expect(f.openSettings).not.toHaveBeenCalled()
 })
 
-it('lets users replace an older prepared update with a newly discovered release', async () => {
+it('lets users apply a newly discovered release in one action over an older prepared update', async () => {
   const newer = release({ version: '0.2.57' })
   const f = await mount({
     initial: status({ pendingVersion: '0.2.56', release: newer }),
@@ -1656,11 +1656,8 @@ it('lets users replace an older prepared update with a newly discovered release'
   expect(section(f.container).textContent).toContain(
     zh.pendingOutdated.replace('{version}', '0.2.56').replace('{latest}', '0.2.57'),
   )
-  expect(
-    [...section(f.container).querySelectorAll('button')].map((node) => node.textContent),
-  ).not.toContain(zh.applyNow)
-  await click(button(f.container, zh.prepare))
-  expect(f.api.prepare).toHaveBeenCalledTimes(1)
+  await click(button(f.container, zh.applyNow))
+  expect(f.api.applyNow).toHaveBeenCalledTimes(1)
   expect(f.controller.getSnapshot().status?.pendingVersion).toBe('0.2.57')
 })
 

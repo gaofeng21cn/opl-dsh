@@ -31,6 +31,18 @@ const stagePattern = /^prepared-[a-f0-9]{64}-[a-zA-Z0-9]+$/u
 const maxExpandedSize = 256 * 1024 * 1024
 const maxPendingSize = 1024 * 1024
 
+/** Replace a plan from a previous installation or an already finished attempt. */
+export async function preparedUpdateNeedsReplacement(root) {
+  const pending = await readOptional(join(root, pendingName), maxPendingSize)
+  if (pending === null) return true
+  const receipt = await regularFile(join(root, 'installation.json'), 128 * 1024)
+  if (JSON.parse(pending.toString('utf8')).installationSha256 !== digest(receipt)) return true
+  const transaction = await readUpdateTransaction(root)
+  if (!transaction || !['failed', 'cancelled', 'succeeded'].includes(transaction.stage))
+    return false
+  return transaction.targetPendingSha256 === digest(pending)
+}
+
 function prepareFailure(error, stage, fallbackReason) {
   const described = describeUpdateFailure(error, stage)
   return updateFailureError(

@@ -143,7 +143,11 @@ function validateIdentity(value, root) {
     throw failure('invalid-transaction-identity')
   pid(value.creatorPid)
   if (!value.desktop || !uuid.test(value.desktop.nonce)) throw failure('invalid-desktop-identity')
-  for (const key of ['hostPid', 'launcherPid', 'desktopPid']) pid(value.desktop[key])
+  for (const key of ['hostPid', 'desktopPid']) pid(value.desktop[key])
+  if (value.desktop.origin === 'macos') {
+    if (value.desktop.userDataDir !== null && !isAbsolute(value.desktop.userDataDir ?? ''))
+      throw failure('invalid-desktop-identity')
+  } else pid(value.desktop.launcherPid)
   for (const item of [value.source, value.target]) {
     if (
       !item ||

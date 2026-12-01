@@ -1,6 +1,6 @@
 /** Independently finish one verified enhancement update after a clean Desktop shutdown. */
 import { readFile, lstat, readdir } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { performance } from 'node:perf_hooks'
@@ -8,6 +8,7 @@ import { installationPaths } from './installation-paths.mjs'
 import { newer, validateReleaseMetadata } from './update-discovery.mjs'
 import { officialVersionForPlatform } from './release-manifest.mjs'
 import { launchIndependent, quoteWindowsArgument } from './windows-lifecycle.mjs'
+import { macDesktopIdentity, quitMacDesktop, reopenMacDesktop } from './mac-desktop.mjs'
 import {
   acquireUpdateTransaction,
   readUpdateTransaction,
@@ -230,7 +231,7 @@ async function updateInputs(root, application, profileHome, options = {}) {
   }
 }
 
-async function profiles(root, profileHome, isAlive) {
+async function profiles(profileHome, isAlive) {
   const result = []
   for (const home of [profileHome]) {
     const path = join(home, 'profiles')
@@ -257,7 +258,30 @@ async function profiles(root, profileHome, isAlive) {
   return result
 }
 
+export async function inspectMacDesktop(application, profileHome, hostPid) {
+  const desktop = await macDesktopIdentity(application, hostPid)
+  if (!desktop) return { available: false }
+  const live = await profiles(profileHome, updateProcessAlive)
+  const otherProfile = live.some((item) => item.name !== 'desktop' || item.pid !== hostPid)
+  if (otherProfile || live.length !== 1) return { available: false, otherProfile }
+  return { available: true, desktop }
+}
+
 async function ownedDesktop(root, application, profileHome, desktop, isAlive) {
+  if (desktop?.origin === 'macos') {
+    const {
+      available,
+      otherProfile,
+      desktop: current,
+    } = await inspectMacDesktop(application, profileHome, desktop.hostPid)
+    if (
+      !available ||
+      current.desktopPid !== desktop.desktopPid ||
+      current.userDataDir !== desktop.userDataDir
+    )
+      throw failure(otherProfile ? 'other-profile-running' : 'desktop-ownership-unconfirmed')
+    return { ...desktop, nonce: randomUUID() }
+  }
   if (!desktop || !uuid.test(desktop.nonce)) throw failure('desktop-ownership-unconfirmed')
   const raw = await bytes(join(root, 'desktop-launch.json'))
   const launch = JSON.parse(raw.toString('utf8'))
@@ -277,7 +301,7 @@ async function ownedDesktop(root, application, profileHome, desktop, isAlive) {
       !isAlive(desktop[key])
     )
       throw failure('desktop-ownership-unconfirmed')
-  const live = await profiles(root, profileHome, isAlive)
+  const live = await profiles(profileHome, isAlive)
   if (
     live.length !== 1 ||
     live[0].home !== resolve(profileHome) ||
@@ -300,7 +324,8 @@ export async function prepareUnattendedTransaction(
   const isAlive = options.isAlive ?? updateProcessAlive
   const inputs = await updateInputs(root, application, profileHome, options)
   const ownership = await ownedDesktop(root, application, profileHome, desktop, isAlive)
-  if (ownership.suiteSha256 !== inputs.source.suiteSha256) throw failure('desktop-release-mismatch')
+  if (ownership.origin !== 'macos' && ownership.suiteSha256 !== inputs.source.suiteSha256)
+    throw failure('desktop-release-mismatch')
   const lease = await acquireUpdateTransaction(root, {
     application,
     profileHome,
@@ -434,13 +459,24 @@ async function stoppedAndDrained(root, record, options) {
   const wait = options.wait ?? pause
   const isAlive = options.isAlive ?? updateProcessAlive
   const deadline = now() + (options.exitTimeoutMs ?? 60_000)
+  const native = record.desktop.origin === 'macos'
+  if (native) {
+    const { available, otherProfile } = await inspectMacDesktop(
+      record.application,
+      record.profileHome,
+      record.desktop.hostPid,
+    )
+    if (!available)
+      throw failure(otherProfile ? 'other-profile-running' : 'desktop-ownership-unconfirmed')
+    await quitMacDesktop(record.application, record.desktop)
+  }
   while (now() <= deadline) {
     const state = await readUpdateTransaction(root, record)
     if (state.stage !== 'waiting-exit') throw failure('update-cancelled')
     const launchBytes = await bytes(join(root, 'desktop-launch.json'), 128 * 1024, true)
-    if (launchBytes && digest(launchBytes) !== record.desktop.launchSha256)
+    if (!native && launchBytes && digest(launchBytes) !== record.desktop.launchSha256)
       throw failure('desktop-ownership-changed')
-    const live = await profiles(root, record.profileHome, isAlive)
+    const live = await profiles(record.profileHome, isAlive)
     if (
       live.some(
         (item) =>
@@ -450,9 +486,8 @@ async function stoppedAndDrained(root, record, options) {
       )
     )
       throw failure('other-profile-running')
-    const stopped = ['hostPid', 'desktopPid', 'launcherPid'].every(
-      (key) => !isAlive(record.desktop[key]),
-    )
+    const pids = native ? ['hostPid', 'desktopPid'] : ['hostPid', 'desktopPid', 'launcherPid']
+    const stopped = pids.every((key) => !isAlive(record.desktop[key]))
     if (stopped) {
       const markerBytes = await bytes(
         join(updateTransactionDirectory(root, record.id), 'host-drained.json'),
@@ -461,8 +496,6 @@ async function stoppedAndDrained(root, record, options) {
       )
       const marker = markerBytes && JSON.parse(markerBytes.toString('utf8'))
       if (
-        !state.shutdown ||
-        state.shutdown.clean !== true ||
         !marker ||
         marker.schemaVersion !== 1 ||
         marker.transactionId !== record.id ||
@@ -471,8 +504,12 @@ async function stoppedAndDrained(root, record, options) {
         marker.clean !== true
       )
         throw failure('clean-shutdown-unconfirmed')
-      for (const key of ['hostPid', 'desktopPid', 'launcherPid'])
-        if (state.shutdown[key] !== record.desktop[key]) throw failure('shutdown-process-mismatch')
+      if (!native) {
+        if (state.shutdown?.clean !== true) throw failure('clean-shutdown-unconfirmed')
+        for (const key of pids)
+          if (state.shutdown[key] !== record.desktop[key])
+            throw failure('shutdown-process-mismatch')
+      }
       return
     }
     await wait(100)
@@ -503,25 +540,28 @@ async function profileInitializationReleased(root, record, options) {
 }
 
 async function desktopHealthy(root, record) {
-  const raw = await bytes(join(root, 'desktop-launch.json'), 128 * 1024, true)
-  if (raw === null) return false
-  const launch = JSON.parse(raw.toString('utf8'))
-  const state = await readUpdateTransaction(root, record)
-  if (
-    launch.schemaVersion !== 1 ||
-    launch.transactionId !== record.id ||
-    !uuid.test(launch.nonce) ||
-    launch.nonce === record.desktop.nonce ||
-    launch.application !== record.application ||
-    launch.profileHome !== record.profileHome ||
-    launch.suiteSha256 !== record.target.suiteSha256 ||
-    launch.launcherPid !== state.launchClaim?.pid ||
-    launch.launcherPid === record.desktop.launcherPid ||
-    launch.desktopPid === record.desktop.desktopPid ||
-    !updateProcessAlive(launch.launcherPid) ||
-    !updateProcessAlive(launch.desktopPid)
-  )
-    return false
+  const native = record.desktop.origin === 'macos'
+  if (!native) {
+    const raw = await bytes(join(root, 'desktop-launch.json'), 128 * 1024, true)
+    if (raw === null) return false
+    const launch = JSON.parse(raw.toString('utf8'))
+    const state = await readUpdateTransaction(root, record)
+    if (
+      launch.schemaVersion !== 1 ||
+      launch.transactionId !== record.id ||
+      !uuid.test(launch.nonce) ||
+      launch.nonce === record.desktop.nonce ||
+      launch.application !== record.application ||
+      launch.profileHome !== record.profileHome ||
+      launch.suiteSha256 !== record.target.suiteSha256 ||
+      launch.launcherPid !== state.launchClaim?.pid ||
+      launch.launcherPid === record.desktop.launcherPid ||
+      launch.desktopPid === record.desktop.desktopPid ||
+      !updateProcessAlive(launch.launcherPid) ||
+      !updateProcessAlive(launch.desktopPid)
+    )
+      return false
+  }
   const controlBytes = await bytes(
     join(record.profileHome, 'profiles/desktop/control.json'),
     128 * 1024,
@@ -538,6 +578,15 @@ async function desktopHealthy(root, record) {
     !hashPattern.test(control.token)
   )
     return false
+  if (native) {
+    const desktop = await macDesktopIdentity(record.application, control.pid)
+    if (
+      !desktop ||
+      desktop.desktopPid === record.desktop.desktopPid ||
+      desktop.userDataDir !== record.desktop.userDataDir
+    )
+      return false
+  }
   const endpoint = new URL(control.endpoint)
   if (
     endpoint.protocol !== 'http:' ||
@@ -572,9 +621,8 @@ function safeCode(error) {
 }
 
 /**
- * Claim and execute one handoff. No code here quits, kills, retries, or rolls
- * back an application. A health timeout preserves the installed target and the
- * single launch attempt for diagnosis.
+ * Claim and execute one handoff. Direct macOS launches use the OS quit action.
+ * A health timeout preserves the installed target and single launch attempt.
  */
 export async function runUpdateTransaction(root, offeredLease, options = {}) {
   let lease
@@ -584,39 +632,59 @@ export async function runUpdateTransaction(root, offeredLease, options = {}) {
     // An unclaimed or duplicate runner cannot alter another owner's transaction.
     return { state: 'refused', failure: safeCode(error) }
   }
+  let recoverDesktop = false
   try {
     const record = await readUpdateTransaction(root, lease)
     await unchangedInputs(root, record, options)
-    await stoppedAndDrained(root, record, options)
-    await unchangedInputs(root, record, options)
-    await transitionUpdateTransaction(root, lease, 'installing')
-    const refresh =
-      options.refresh ??
-      (async (...args) => (await import('./update.mjs')).refreshEnhancements(...args))
-    await refresh(root, record.application, { transaction: lease })
-    const current = await confirmTarget(root, record)
+    const native = record.desktop.origin === 'macos'
+    let releaseProfile
+    let current
+    try {
+      if (native) {
+        const { reserveDesktopProfile } = await import('./post-exit-update.mjs')
+        for (let attempt = 0; attempt < 30 && !releaseProfile; attempt++) {
+          releaseProfile = await reserveDesktopProfile(record.profileHome)
+          if (!releaseProfile) await pause(250)
+        }
+        if (!releaseProfile) throw failure('profile-initialization-busy')
+      }
+      await stoppedAndDrained(root, record, options)
+      recoverDesktop = native
+      await unchangedInputs(root, record, options)
+      await transitionUpdateTransaction(root, lease, 'installing')
+      const refresh =
+        options.refresh ??
+        (async (...args) => (await import('./update.mjs')).refreshEnhancements(...args))
+      await refresh(root, record.application, { transaction: lease })
+      current = await confirmTarget(root, record)
+    } finally {
+      await releaseProfile?.()
+    }
     await transitionUpdateTransaction(root, lease, 'installed')
     await profileInitializationReleased(root, record, options)
     await transitionUpdateTransaction(root, lease, 'starting')
     const start =
       options.start ??
-      (() =>
-        startNode(
-          root,
-          record,
-          'update-desktop',
-          join(current.release, 'setup.mjs'),
-          [
-            record.profileHome,
-            root,
-            record.application,
-            '--no-update',
-            '--update-transaction=' + lease.id,
-            '--update-nonce=' + lease.nonce,
-          ],
-          current,
-        ))
+      (native
+        ? () => reopenMacDesktop(record)
+        : () =>
+            startNode(
+              root,
+              record,
+              'update-desktop',
+              join(current.release, 'setup.mjs'),
+              [
+                record.profileHome,
+                root,
+                record.application,
+                '--no-update',
+                '--update-transaction=' + lease.id,
+                '--update-nonce=' + lease.nonce,
+              ],
+              current,
+            ))
     const started = await start({ root, lease, current })
+    recoverDesktop = false
     acceptedLaunch(started)
     await transitionUpdateTransaction(root, lease, 'confirming', {
       launch: { pid: started.pid, method: started.method, attemptedAt: new Date().toISOString() },
@@ -645,6 +713,22 @@ export async function runUpdateTransaction(root, offeredLease, options = {}) {
     const state = await readUpdateTransaction(root, lease)
     if (!['failed', 'cancelled', 'succeeded'].includes(state.stage))
       await finishUpdateTransaction(root, lease, { stage: 'failed', failure: issue })
+    if (recoverDesktop) {
+      // Reopen a confirmed source or target after installation is deferred or rolled back.
+      try {
+        const { identity } = await installed(root, state.application, state.profileHome)
+        if (
+          [state.source, state.target].some((release) =>
+            ['suiteSha256', 'artifactSha256', 'officialVersion'].every(
+              (key) => identity[key] === release[key],
+            ),
+          )
+        )
+          await reopenMacDesktop(state)
+      } catch {
+        // The failure stays durable even if Launch Services cannot reopen the application.
+      }
+    }
     return { state: state.stage === 'cancelled' ? 'cancelled' : 'failed', failure: issue }
   }
 }
