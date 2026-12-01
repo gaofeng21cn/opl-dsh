@@ -3,23 +3,23 @@ export const officialFeedUrls = {
   'mac-arm64': 'https://download.deepseek.com/dsh-desk/feeds/mac-arm64/nightly-mac.yml',
   'win-x64': 'https://download.deepseek.com/dsh-desk/feeds/win-x64/nightly.yml',
 }
-/** Verified official 0.2.3-alpha.2 desktop assets (enables native Computer Use on both macOS and Windows). */
+/** Verified official 0.2.3-alpha.3 desktop assets for macOS arm64 (DMG) and Windows x64 (EXE). */
 export const officialAlphaFloor = {
-  version: '0.2.3-alpha.2',
+  version: '0.2.3-alpha.3',
   feeds: {
     'mac-arm64': {
       url: officialFeedUrls['mac-arm64'],
-      version: '0.2.3-alpha.2',
-      path: 'https://download.deepseek.com/dsh-desk/bin/mac-arm64/deepseek-harness-0.2.3-alpha.2-mac-arm64.zip',
+      version: '0.2.3-alpha.3',
+      path: 'https://download.deepseek.com/dsh-desk/bin/mac-arm64/deepseek-harness-0.2.3-alpha.3-mac-arm64.dmg',
       sha512:
-        'bqSJCFTUwpq8+PK6H0KKLaculWQfdzR2R0MJWvGnsnpTxn3AZjWcvnhuFqLn2lWEBg1FdWOLroOgOwQeDKfHuw==',
+        'qbtxTbX+THOyzil6F0ewvbdMBA6LbG3qovi4KSHgGZKRjDBX5RA2ZGRZn3H0+gaZF2cJGN4AiHwEJ7jJfVNhtQ==',
     },
     'win-x64': {
       url: officialFeedUrls['win-x64'],
-      version: '0.2.3-alpha.2',
-      path: 'https://download.deepseek.com/dsh-desk/bin/win-x64/deepseek-harness-0.2.3-alpha.2-win-x64.exe',
+      version: '0.2.3-alpha.3',
+      path: 'https://download.deepseek.com/dsh-desk/bin/win-x64/deepseek-harness-0.2.3-alpha.3-win-x64.exe',
       sha512:
-        'yqZzRFswb79QuYJUkq2dVGWTUjurcabYDuu+zGvOUNX4PNKhPNMEqj6isMuBaNCTOB2IdB2TTR+kCUY7oghhQQ==',
+        'ASvnfqTY2VoFKnidUtWN8zLTvBj7wEJXanTY4a0SdN1tliLgePPkw94BHNAHvv2aekex0rYnvUHcHiuxr8QX1w==',
     },
   },
 }

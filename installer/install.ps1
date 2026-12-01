@@ -93,11 +93,11 @@ try {
     }
     return $pa.Count -lt $pb.Count
   }
-  $minOfficialVersion = if ($null -ne $env:OPL_OFFICIAL_MIN_VERSION) { $env:OPL_OFFICIAL_MIN_VERSION } else { '0.2.3-alpha.2' }
-  if ($minOfficialVersion -eq '0.2.3-alpha.2' -and (Test-SemVerLessThan $officialVersion '0.2.3-alpha.2')) {
-    $officialVersion = '0.2.3-alpha.2'
-    $url = 'https://download.deepseek.com/dsh-desk/bin/win-x64/deepseek-harness-0.2.3-alpha.2-win-x64.exe'
-    $sha512 = 'yqZzRFswb79QuYJUkq2dVGWTUjurcabYDuu+zGvOUNX4PNKhPNMEqj6isMuBaNCTOB2IdB2TTR+kCUY7oghhQQ=='
+  $minOfficialVersion = if ($null -ne $env:OPL_OFFICIAL_MIN_VERSION) { $env:OPL_OFFICIAL_MIN_VERSION } else { '0.2.3-alpha.3' }
+  if ($minOfficialVersion -eq '0.2.3-alpha.3' -and (Test-SemVerLessThan $officialVersion '0.2.3-alpha.3')) {
+    $officialVersion = '0.2.3-alpha.3'
+    $url = 'https://download.deepseek.com/dsh-desk/bin/win-x64/deepseek-harness-0.2.3-alpha.3-win-x64.exe'
+    $sha512 = 'ASvnfqTY2VoFKnidUtWN8zLTvBj7wEJXanTY4a0SdN1tliLgePPkw94BHNAHvv2aekex0rYnvUHcHiuxr8QX1w=='
   }
   $app = $null
   $needsInstall = $true

@@ -21,11 +21,25 @@ if ! mkdir "$LOCK" 2>/dev/null; then
 fi
 echo "$$" > "$LOCK/pid"
 STAGE=''
+MNT=''
+detach_image() {
+  if [[ -z "$MNT" ]]; then return; fi
+  if ! hdiutil detach "$MNT" && ! hdiutil detach -force "$MNT"; then
+    # Attach can fail before a volume is mounted. Only remove an empty directory.
+    rmdir "$MNT" || return 1
+  elif [[ -d "$MNT" ]]; then
+    rmdir "$MNT" || return 1
+  fi
+  MNT=''
+}
 cleanup() {
+  detach_image || true
   if [[ -n "$STAGE" ]]; then rm -rf "$STAGE"; fi
   rm -f "$LOCK/pid"; rmdir "$LOCK"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 if ps -axo command= | awk -v path="$APP/Contents/MacOS/DeepSeek Harness" 'index($0,path)==1 {found=1} END {exit !found}'; then
   echo '请先退出 DeepSeek Harness，再运行安装器。'; exit 1
 fi
@@ -38,7 +52,10 @@ SHA512="$(printf '%s\n' "$FIELDS" | sed -n '3p')"
 [[ "$OFFICIAL_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo '官方版本信息无效。'; exit 1; }
 [[ "$URL" == "https://download.deepseek.com/dsh-desk/bin/mac-arm64/deepseek-harness-$OFFICIAL_VERSION-mac-arm64.zip" || \
    "$URL" == "https://download.deepseek.com/dsh-desk/bin/mac-arm64/stable/deepseek-harness-$OFFICIAL_VERSION-mac-arm64.zip" || \
-   "$URL" == "https://download.deepseek.com/dsh-desk/bin/mac-arm64/nightly/deepseek-harness-$OFFICIAL_VERSION-mac-arm64.zip" ]] || { echo '官方更新地址无效。'; exit 1; }
+   "$URL" == "https://download.deepseek.com/dsh-desk/bin/mac-arm64/nightly/deepseek-harness-$OFFICIAL_VERSION-mac-arm64.zip" || \
+   "$URL" == "https://download.deepseek.com/dsh-desk/bin/mac-arm64/deepseek-harness-$OFFICIAL_VERSION-mac-arm64.dmg" || \
+   "$URL" == "https://download.deepseek.com/dsh-desk/bin/mac-arm64/stable/deepseek-harness-$OFFICIAL_VERSION-mac-arm64.dmg" || \
+   "$URL" == "https://download.deepseek.com/dsh-desk/bin/mac-arm64/nightly/deepseek-harness-$OFFICIAL_VERSION-mac-arm64.dmg" ]] || { echo '官方更新地址无效。'; exit 1; }
 [[ "$SHA512" =~ ^[A-Za-z0-9+/]{86}==$ ]] || { echo '官方校验信息无效。'; exit 1; }
 semver_lt() {
   awk -v a="$1" -v b="$2" '
@@ -79,11 +96,11 @@ semver_lt() {
     }
   '
 }
-MIN_OFFICIAL_VERSION="${OPL_OFFICIAL_MIN_VERSION-0.2.3-alpha.2}"
-if [[ "$MIN_OFFICIAL_VERSION" == "0.2.3-alpha.2" ]] && semver_lt "$OFFICIAL_VERSION" "0.2.3-alpha.2"; then
-  OFFICIAL_VERSION="0.2.3-alpha.2"
-  URL="https://download.deepseek.com/dsh-desk/bin/mac-arm64/deepseek-harness-0.2.3-alpha.2-mac-arm64.zip"
-  SHA512="bqSJCFTUwpq8+PK6H0KKLaculWQfdzR2R0MJWvGnsnpTxn3AZjWcvnhuFqLn2lWEBg1FdWOLroOgOwQeDKfHuw=="
+MIN_OFFICIAL_VERSION="${OPL_OFFICIAL_MIN_VERSION-0.2.3-alpha.3}"
+if [[ "$MIN_OFFICIAL_VERSION" == "0.2.3-alpha.3" ]] && semver_lt "$OFFICIAL_VERSION" "0.2.3-alpha.3"; then
+  OFFICIAL_VERSION="0.2.3-alpha.3"
+  URL="https://download.deepseek.com/dsh-desk/bin/mac-arm64/deepseek-harness-0.2.3-alpha.3-mac-arm64.dmg"
+  SHA512="qbtxTbX+THOyzil6F0ewvbdMBA6LbG3qovi4KSHgGZKRjDBX5RA2ZGRZn3H0+gaZF2cJGN4AiHwEJ7jJfVNhtQ=="
 fi
 NEED_INSTALL=1
 backup_target() {
@@ -113,7 +130,8 @@ if [[ -d "$CHECK_APP" ]]; then
   if ELECTRON_RUN_AS_NODE=1 "$APP/Contents/MacOS/DeepSeek Harness" "$HERE/compare.cjs" "$APP" "$INSTALLED" "$OFFICIAL_VERSION"; then NEED_INSTALL=0; fi
 fi
 if [[ "$NEED_INSTALL" == 1 ]]; then
-  ARCHIVE="${OPL_OFFICIAL_ARCHIVE:-$ROOT/cache/deepseek-harness-$OFFICIAL_VERSION.zip}"
+  ARCHIVE_EXT="${URL##*.}"
+  ARCHIVE="${OPL_OFFICIAL_ARCHIVE:-$ROOT/cache/deepseek-harness-$OFFICIAL_VERSION.$ARCHIVE_EXT}"
   if [[ ! -f "$ARCHIVE" ]]; then
     echo "正在下载官方 DeepSeek Harness ${OFFICIAL_VERSION}…"
     curl --fail --location --retry 2 --proto '=https' --proto-redir '=https' "$URL" -o "$ARCHIVE.part"
@@ -122,7 +140,15 @@ if [[ "$NEED_INSTALL" == 1 ]]; then
   ACTUAL="$(openssl dgst -sha512 -binary "$ARCHIVE" | openssl base64 -A)"
   [[ "$ACTUAL" == "$SHA512" ]] || { echo '官方安装包校验失败，请删除缓存后重试。'; exit 1; }
   STAGE="$(mktemp -d "$ROOT/cache/unpack.XXXXXX")"
-  ditto -x -k "$ARCHIVE" "$STAGE"
+  if [[ "$ARCHIVE_EXT" == dmg ]]; then
+    MNT="$(mktemp -d "$ROOT/cache/mount.XXXXXX")"
+    hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$ARCHIVE" </dev/null
+    [[ -d "$MNT/DeepSeek Harness.app" ]] || { echo '官方磁盘映像缺少 DeepSeek Harness.app。'; exit 1; }
+    ditto "$MNT/DeepSeek Harness.app" "$STAGE/DeepSeek Harness.app"
+    detach_image
+  else
+    ditto -x -k "$ARCHIVE" "$STAGE"
+  fi
   codesign --verify --deep --strict "$STAGE/DeepSeek Harness.app"
   codesign -v -R='anchor apple generic and certificate leaf[subject.OU] = "NAN929V4UM" and identifier "com.deepseek.dsh"' "$STAGE/DeepSeek Harness.app"
   spctl --assess --type execute "$STAGE/DeepSeek Harness.app"

@@ -122,8 +122,8 @@ test('daily planning rejects a macOS and Windows freeze with different versions'
   )
 })
 
-const feed = (version) =>
-  `version: ${version}\npath: https://download.deepseek.com/desktop\nsha512: ${Buffer.alloc(64, 1).toString('base64')}\n`
+const feed = (version, path = 'https://download.deepseek.com/desktop') =>
+  `version: ${version}\npath: ${path}\nsha512: ${Buffer.alloc(64, 1).toString('base64')}\n`
 
 test('upstream detection retries transient feed errors and requires one platform version', async () => {
   const feeds = await readOfficialDesktopFeeds(async () => new Response(feed('0.2.2-rc.1')), {
@@ -131,15 +131,34 @@ test('upstream detection retries transient feed errors and requires one platform
   })
   assert.equal(feeds['mac-arm64'].version, '0.2.2-rc.1')
   const floored = await readOfficialDesktopFeeds(async () => new Response(feed('0.2.2-rc.5')), {
-    minOfficialVersion: '0.2.3-alpha.2',
+    minOfficialVersion: '0.2.3-alpha.3',
   })
-  assert.equal(floored['mac-arm64'].version, '0.2.3-alpha.2')
-  assert.equal(floored['win-x64'].version, '0.2.3-alpha.2')
+  assert.equal(floored['mac-arm64'].version, '0.2.3-alpha.3')
+  assert.equal(floored['win-x64'].version, '0.2.3-alpha.3')
+  assert.match(floored['mac-arm64'].path, /deepseek-harness-0\.2\.3-alpha\.3-mac-arm64\.dmg$/u)
+  assert.match(floored['win-x64'].path, /deepseek-harness-0\.2\.3-alpha\.3-win-x64\.exe$/u)
+  for (const { sha512 } of Object.values(floored)) assert.match(sha512, /^[A-Za-z0-9+/]{86}==$/u)
+  const dmg =
+    'https://download.deepseek.com/dsh-desk/bin/mac-arm64/nightly/deepseek-harness-0.2.3-alpha.4-mac-arm64.dmg'
+  const exe =
+    'https://download.deepseek.com/dsh-desk/bin/win-x64/nightly/deepseek-harness-0.2.3-alpha.4-win-x64.exe'
   const newerUpstream = await readOfficialDesktopFeeds(
-    async () => new Response(feed('0.2.3-alpha.3')),
-    { minOfficialVersion: '0.2.3-alpha.2' },
+    async (url) => new Response(feed('0.2.3-alpha.4', url.includes('mac-arm64') ? dmg : exe)),
+    { minOfficialVersion: '0.2.3-alpha.3' },
   )
-  assert.equal(newerUpstream['mac-arm64'].version, '0.2.3-alpha.3')
+  assert.equal(newerUpstream['mac-arm64'].version, '0.2.3-alpha.4')
+  assert.equal(newerUpstream['mac-arm64'].path, dmg)
+  await assert.rejects(
+    readOfficialDesktopFeeds(
+      async (url) =>
+        new Response(
+          url.includes('mac-arm64')
+            ? feed('0.2.3-alpha.4', dmg).replace(/sha512:.*/u, 'sha512: bad')
+            : feed('0.2.3-alpha.4', exe),
+        ),
+    ),
+    /mac-arm64 更新清单字段无效/,
+  )
   await assert.rejects(
     readOfficialDesktopFeeds(
       async (url) => new Response(feed(url.includes('mac-arm64') ? '0.2.2-rc.2' : '0.2.2-rc.1')),

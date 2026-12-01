@@ -371,7 +371,7 @@ EOF
   stubScript('codesign', 'exit 0\n')
   stubScript('spctl', 'exit 0\n')
 
-  return { scratch, payload, bin, suite, apps, archive, nextVersion }
+  return { scratch, payload, bin, suite, apps, archive, archiveStage, nextVersion }
 }
 
 test(
@@ -568,16 +568,14 @@ test(
 )
 
 test(
-  'install.command accepts /stable/ feed paths and promotes feeds below 0.2.3-alpha.2 to verified 0.2.3-alpha.2 floor',
+  'install.command accepts /stable/ ZIP feeds and verifies the DMG floor when the feed is older',
   { skip: macArm64IntegrationMissing },
   (t) => {
-    const { scratch, payload, bin, suite, apps } = buildInstallCommandFixture(t, {
-      nextVersion: '0.2.2-rc.5',
-    })
+    const { scratch, payload, bin, suite, apps } = buildInstallCommandFixture(t)
     const stableFeedStub = `cat <<'EOF'\n# dsh-feed-origin: stable\nversion: 0.2.2-rc.5\npath: https://download.deepseek.com/dsh-desk/bin/mac-arm64/stable/deepseek-harness-0.2.2-rc.5-mac-arm64.zip\nsha512: ${Buffer.alloc(64, 9).toString('base64')}\nEOF\n`
     writeFileSync(join(bin, 'curl'), '#!/bin/bash\nset -eu\n' + stableFeedStub, { mode: 0o700 })
-    const wrongFloorArchive = join(scratch, 'wrong-floor.zip')
-    writeFileSync(wrongFloorArchive, 'not-official-alpha-2')
+    const wrongFloorArchive = join(scratch, 'wrong-floor.dmg')
+    writeFileSync(wrongFloorArchive, 'not-official-alpha-3')
     createFakeApp(join(apps, 'DeepSeek Harness.app'), '0.2.2-rc.5')
     const failedFloor = spawnSync('/bin/bash', [join(payload, 'install.command')], {
       encoding: 'utf8',
@@ -587,13 +585,14 @@ test(
         OPL_SUITE_ROOT: suite,
         OPL_APPLICATIONS_DIR: apps,
         OPL_OFFICIAL_ARCHIVE: wrongFloorArchive,
+        OPL_OFFICIAL_MIN_VERSION: '0.2.3-alpha.3',
         OPL_INSTALL_NO_LAUNCH: '1',
       },
     })
     assert.notEqual(failedFloor.status, 0)
     assert.match(failedFloor.stdout + failedFloor.stderr, /官方安装包校验失败/)
 
-    // Disable floor: /stable/ feed URL must be accepted cleanly and fail on archive hash only if wrong.
+    // Disable the floor and reuse the already installed /stable/ ZIP version.
     const validStable = spawnSync('/bin/bash', [join(payload, 'install.command')], {
       encoding: 'utf8',
       env: {
@@ -609,34 +608,144 @@ test(
   },
 )
 
-test('reclaimOfficialArchives keeps only the active officialVersion archive and ignores staging/symlinks', (t) => {
-  const { scratch, root, app } = createSuiteFixture(t, { version: '0.2.2-rc.5' })
+test(
+  'install.command selects DMG from the feed, detaches on failure and falls back to force detach',
+  { skip: macArm64IntegrationMissing },
+  (t) => {
+    const { scratch, payload, bin, suite, apps, archiveStage } = buildInstallCommandFixture(t)
+    const installer = join(payload, 'install.command')
+    const version = '0.2.3-alpha.3'
+    const activeApp = join(apps, 'DeepSeek Harness.app')
+    const sourceApp = join(archiveStage, 'DeepSeek Harness.app')
+    createFakeApp(sourceApp, version)
+    const cache = join(suite, 'cache')
+    mkdirSync(cache)
+    const cached = join(cache, `deepseek-harness-${version}.dmg`)
+    const override = join(scratch, 'archive.override')
+    const body = 'fixture DMG bytes'
+    const sha512 = createHash('sha512').update(body).digest('base64')
+    writeFileSync(cached, body)
+    writeFileSync(override, body)
+    const feedPath = `https://download.deepseek.com/dsh-desk/bin/mac-arm64/nightly/deepseek-harness-${version}-mac-arm64.dmg`
+    const writeFeed = (url) =>
+      writeFileSync(
+        join(bin, 'curl'),
+        `#!/bin/bash\n[[ "$*" == *nightly-mac.yml ]] || exit 90\ncat <<'EOF'\nversion: ${version}\npath: ${url}\nsha512: ${sha512}\nEOF\n`,
+        { mode: 0o700 },
+      )
+    writeFileSync(
+      join(bin, 'hdiutil'),
+      `#!/bin/bash
+set -eu
+printf '%s\\n' "$1" >> "$FIXTURE_EVENTS"
+if [[ "$1" == attach ]]; then
+  [[ "$2" == -nobrowse && "$3" == -readonly && "$4" == -mountpoint ]]
+  [[ "$5" == "$OPL_SUITE_ROOT"/cache/mount.* && "$6" == "$FIXTURE_EXPECTED_ARCHIVE" ]]
+  if [[ "$FIXTURE_HAS_APP" == 1 ]]; then
+    /usr/bin/ditto "$FIXTURE_SOURCE_APP" "$5/DeepSeek Harness.app"
+  fi
+else
+  [[ "$1" == detach ]]
+  if [[ "$2" != -force ]]; then exit 1; fi
+  printf '%s\\n' forced >> "$FIXTURE_EVENTS"
+  if [[ -d "$3/DeepSeek Harness.app" ]]; then
+    mv "$3/DeepSeek Harness.app" "$FIXTURE_SOURCE_APP.detached"
+  fi
+fi
+`,
+      { mode: 0o700 },
+    )
+    const events = join(scratch, 'hdiutil-events')
+    const env = {
+      ...process.env,
+      PATH: bin + ':' + process.env.PATH,
+      OPL_SUITE_ROOT: suite,
+      OPL_APPLICATIONS_DIR: apps,
+      OPL_OFFICIAL_ARCHIVE: '',
+      OPL_OFFICIAL_MIN_VERSION: version,
+      OPL_INSTALL_NO_LAUNCH: '1',
+      FIXTURE_EVENTS: events,
+      FIXTURE_SOURCE_APP: sourceApp,
+      FIXTURE_EXPECTED_ARCHIVE: cached,
+      FIXTURE_HAS_APP: '0',
+    }
+
+    writeFeed(feedPath.replace('download.deepseek.com', 'download.deepseek.com.example.test'))
+    const invalid = spawnSync('/bin/bash', [installer], { encoding: 'utf8', env })
+    assert.equal(invalid.status, 1, invalid.stderr)
+    assert.match(invalid.stdout, /官方更新地址无效/)
+    assert.equal(existsSync(events), false)
+
+    writeFeed(feedPath)
+    const missing = spawnSync('/bin/bash', [installer], { encoding: 'utf8', env })
+    assert.equal(missing.status, 1, missing.stderr)
+    assert.match(missing.stdout, /官方磁盘映像缺少 DeepSeek Harness\.app/u)
+    assert.equal(readFileSync(events, 'utf8'), 'attach\ndetach\ndetach\nforced\n')
+    assert.equal(existsSync(activeApp), false)
+    assert.deepEqual(readdirSync(cache), [`deepseek-harness-${version}.dmg`])
+
+    const installed = spawnSync('/bin/bash', [installer], {
+      encoding: 'utf8',
+      env: {
+        ...env,
+        OPL_OFFICIAL_ARCHIVE: override,
+        FIXTURE_EXPECTED_ARCHIVE: override,
+        FIXTURE_HAS_APP: '1',
+      },
+    })
+    assert.equal(installed.status, 0, installed.stdout + installed.stderr)
+    assert.equal(readFileSync(events, 'utf8'), 'attach\ndetach\ndetach\nforced\n'.repeat(2))
+    assert.equal(
+      JSON.parse(readFileSync(join(suite, 'installation.json'), 'utf8')).officialVersion,
+      version,
+    )
+    assert.deepEqual(readdirSync(cache), [`deepseek-harness-${version}.dmg`])
+  },
+)
+
+test('reclaimOfficialArchives keeps active ZIP and DMG archives and ignores staging/symlinks', (t) => {
+  const { scratch, root, app } = createSuiteFixture(t, { version: '0.2.3-alpha.3' })
   const cache = join(root, 'cache')
   mkdirSync(cache, { recursive: true })
   writeFileSync(join(cache, 'deepseek-harness-0.1.7-rc.2.zip'), 'old1')
   writeFileSync(join(cache, 'deepseek-harness-0.2.2-rc.1.zip'), 'old2')
   writeFileSync(join(cache, 'deepseek-harness-0.2.2-rc.2.zip'), 'old3')
-  writeFileSync(join(cache, 'deepseek-harness-0.2.2-rc.5.zip'), 'current')
+  const activeArchives = [
+    'deepseek-harness-0.2.3-alpha.3.dmg',
+    'deepseek-harness-0.2.3-alpha.3.zip',
+  ]
+  for (const name of activeArchives) writeFileSync(join(cache, name), 'current')
+  const obsoleteDmg = join(cache, 'deepseek-harness-0.2.2-rc.4.dmg')
+  writeFileSync(obsoleteDmg, 'old-dmg')
   writeFileSync(join(cache, 'deepseek-harness-0.2.2-rc.6.zip.part'), 'in-flight')
   mkdirSync(join(cache, 'unpack.abc123'))
-  const externalZip = join(scratch, 'external.zip')
-  writeFileSync(externalZip, 'keep-target')
-  symlinkSync(externalZip, join(cache, 'deepseek-harness-0.1.0.zip'))
+  const externalArchive = join(scratch, 'external.dmg')
+  writeFileSync(externalArchive, 'keep-target')
+  symlinkSync(externalArchive, join(cache, 'deepseek-harness-0.1.0.zip'))
+  symlinkSync(externalArchive, join(cache, 'deepseek-harness-0.1.0.dmg'))
 
   const first = reclaimOfficialArchives({ root, app })
-  assert.deepEqual(first.kept, [join(cache, 'deepseek-harness-0.2.2-rc.5.zip')])
-  assert.equal(first.removed.length, 3)
+  assert.deepEqual(
+    first.kept.sort(),
+    activeArchives.map((name) => join(cache, name)),
+  )
+  assert.equal(first.removed.length, 4)
+  assert.ok(first.removed.includes(obsoleteDmg))
   assert.deepEqual(first.failed, [])
   assert.deepEqual(readdirSync(cache).sort(), [
+    'deepseek-harness-0.1.0.dmg',
     'deepseek-harness-0.1.0.zip',
-    'deepseek-harness-0.2.2-rc.5.zip',
     'deepseek-harness-0.2.2-rc.6.zip.part',
+    ...activeArchives,
     'unpack.abc123',
   ])
-  assert.equal(readFileSync(externalZip, 'utf8'), 'keep-target')
+  assert.equal(readFileSync(externalArchive, 'utf8'), 'keep-target')
 
   const second = reclaimOfficialArchives({ root, app })
-  assert.deepEqual(second.kept, [join(cache, 'deepseek-harness-0.2.2-rc.5.zip')])
+  assert.deepEqual(
+    second.kept.sort(),
+    activeArchives.map((name) => join(cache, name)),
+  )
   assert.deepEqual(second.removed, [])
 })
 

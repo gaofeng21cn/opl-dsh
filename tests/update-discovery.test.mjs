@@ -100,7 +100,7 @@ test('checks download only stable metadata and its digest-bound manifest, includ
 test('displays only the release overview and ignores notes without one', async (t) => {
   const value = fixture()
   const calls = remote(t, value)
-  const banner = '官方 DeepSeek Harness：`0.2.3-alpha.2` · OPL 增强：`0.2.56`'
+  const banner = '官方 DeepSeek Harness：`0.2.3-alpha.3` · OPL 增强：`0.2.56`'
   for (const [body, expected] of [
     [
       banner + '\r\n\r\n本版改进了\r\n`执行引擎` 更新。\r\n\r\n### 变更',

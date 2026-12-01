@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 
 const windowsOnly = process.platform === 'win32' ? false : 'requires Windows PowerShell install.ps1'
 const installer = fileURLToPath(new URL('../installer/install.ps1', import.meta.url))
-const officialVersion = '0.2.2-rc.1'
+const officialVersion = '0.2.3-alpha.3'
 const installedVersion = '0.2.1-rc.5'
 const feedUrl = 'https://download.deepseek.com/dsh-desk/feeds/win-x64/nightly.yml'
 

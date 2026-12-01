@@ -282,7 +282,7 @@ export function reclaimRuntimeBackups({
   }
 }
 
-const officialArchivePattern = /^deepseek-harness-(.+)\.(?:zip|exe)$/u
+const officialArchivePattern = /^deepseek-harness-(.+)\.(?:zip|dmg|exe)$/u
 
 /**
  * Prune obsolete downloaded official desktop archives under `<root>/cache` after a
@@ -324,6 +324,7 @@ export function reclaimOfficialArchives({
       : verified.officialVersion
   const preservedNames = new Set([
     `deepseek-harness-${activeVersion}.zip`,
+    `deepseek-harness-${activeVersion}.dmg`,
     `deepseek-harness-${activeVersion}-win-x64.exe`,
   ])
   const preservedResolved = new Set(preservePaths.filter(Boolean).map((item) => resolve(item)))
