@@ -8,6 +8,7 @@ import {
   type MiniMaxIntegrationSeat,
 } from './MiniMaxIntegration.tsx'
 import css from '../../shared/client/SettingsSection.module.css'
+import pageCss from './ExecutionSettings.module.css'
 import type { ExecutionCall as Call } from '../../shared/client/remote-call.ts'
 import { defaultExecutionT, type ExecutionSettingsT } from './execution-settings-locales.ts'
 
@@ -56,18 +57,18 @@ export function ExecutionSettings({
         </div>
         <HarnessSettings call={call} embedded t={t} />
       </section>
-      <details className={css.details}>
-        <summary>{t('sectionLimits')}</summary>
-        <div className={css.detailsBody}>
+      <div className={pageCss.panelGroup}>
+        <details className={`${css.details} ${pageCss.panel}`}>
+          <summary>{t('sectionLimits')}</summary>
           <ExecutionLimitsSection call={call} t={t} />
-        </div>
-      </details>
-      {collaboration && (
-        <details className={css.details}>
-          <summary>{t('sectionCollaboration')}</summary>
-          <div className={css.detailsBody}>{collaboration}</div>
         </details>
-      )}
+        {collaboration && (
+          <details className={`${css.details} ${pageCss.panel}`}>
+            <summary>{t('sectionCollaboration')}</summary>
+            <div className={`${css.detailsBody} ${pageCss.panelBody}`}>{collaboration}</div>
+          </details>
+        )}
+      </div>
     </div>
   )
 }

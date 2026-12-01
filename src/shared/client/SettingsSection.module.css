@@ -362,6 +362,8 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-start;
   gap: 8px;
 }
@@ -463,6 +465,10 @@ select.input {
   select.input,
   select.input::picker(select) {
     appearance: base-select;
+  }
+  select.input {
+    display: inline-flex;
+    align-items: center;
   }
   select.input::picker(select) {
     padding: 4px;

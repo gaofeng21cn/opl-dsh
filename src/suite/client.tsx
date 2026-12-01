@@ -1,3 +1,4 @@
+import { installSettingsIcons } from '../shared/client/settings-icons.tsx'
 import { isWindowsDesktop } from '../shared/client/windows-desktop.ts'
 import { mountRemotes } from '../shared/client/mount-remotes.ts'
 /** One browser package, independently mounted feature lifecycles. */
@@ -65,6 +66,7 @@ function EmbeddedEngineUpdates({
 
 export const inject = ['remote', 'slots', 'locale', 'sessions', 'uiConversation', 'uiWorkspace']
 export async function apply(ctx: Context): Promise<void> {
+  installSettingsIcons(ctx)
   ctx.effect(() => installSettingsSectionTitleNormalization(ctx))
   ctx.effect(() => installOfmPopupGuard(ctx))
   await mountRemotes(ctx, [

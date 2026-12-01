@@ -59,8 +59,7 @@ export function ExecutionLimitsSection({
   }
   const reset = () => setDraft(defaults)
   return (
-    <details className={css.details} data-opl-panel="execution-limits">
-      <summary>{t('limitsSummary')}</summary>
+    <section data-opl-panel="execution-limits">
       <div className={css.detailsBody}>
         <p className={css.muted}>{t('limitsIntro')}</p>
         <div className={css.preferenceRow}>
@@ -110,6 +109,6 @@ export function ExecutionLimitsSection({
           </Button>
         </div>
       </div>
-    </details>
+    </section>
   )
 }
