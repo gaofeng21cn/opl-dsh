@@ -26,7 +26,7 @@
 未安装 Framework、命令不可调用或投影暂时不可读时，Host 日志会记录预设发现失败，官方角色、普通会话与执行组合仍可使用。首次发现成功前不会添加领域预设；入口恢复后，插件会在下一次定期刷新时重新读取，刷新间隔为 60 秒。Package 的安装、修复与激活继续使用其原生入口。若 Wave 2 简化或移除投影中的多安装字段（如 `installations` / `active_installation_id`），只需确保 `configured_carrier.carrier.observed_sources[].plugin_source_path` 保持输出或同步精简 [domain-agent-presets.ts](../src/collaboration/host/domain-agent-presets.ts) 的只读路径回退，切勿在本仓重新引入多安装切换状态。
 
 1. 新建会话，在官方 Agent 预设菜单选择所需领域智能体。
-2. 预设通过官方 `skill-filesystem` 指向该 Package 当前安装来源的主 Skill。人设要求先调用官方 `skill` 工具加载主 Skill，也可以在输入框使用对应的 `/med-autoscience` 等官方 Skill 命令。
+2. v2 预设通过官方 `skill-filesystem` 读取 Framework 在 `pack.list` 中核验的 `codex_skill_directory`。官方加载器按需发现可选 Skill，人设要求先调用官方 `skill` 工具加载默认入口所需的 Skill。也可以在输入框使用对应的 `/med-autoscience` 等官方 Skill 命令。
 3. 在「设置 → 执行引擎与协作 → 跨引擎协作与外部 Codex 委派 → DSH 内协作 → 角色默认组合」为交互会话绑定已就绪的 DSH、Codex 或 Claude 组合。没有可用模型来源或对应 Harness 时，先完成配置；不会自动改用无关模型。正式 StageRun 的 executor 仍由 Package 合同决定，不随交互绑定改变。
 4. 开始任务后，仍由 MAS 等领域 Package 的主 Skill 指导后续公开 action、StageRun、产物和专业质量流程。选择预设本身不会创建 StageRun，也不会安装、激活或修改 Package。
 

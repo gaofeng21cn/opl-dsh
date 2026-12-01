@@ -125,10 +125,15 @@ describe('OPL domain Agent projection', () => {
     expect(parseDomainAgentProjection(value)).toEqual([])
   })
 
-  it('resolves Framework v2 pack.list install_path and plugin:skill visible entry', () => {
+  it('uses the Framework v2 carrier directory and keeps optional Skills out of the startup prompt', () => {
     const value = projection({
       configured_carrier: null,
-      capability_metadata: {},
+      installed_version: '1.0.0',
+      dependency_readiness: { status: 'ready', missing_package_ids: [] },
+      capability_metadata: {
+        required_skill_ids: ['med-autoscience'],
+        optional_skill_refs: ['specialty'],
+      },
       home_shortcuts: [
         {
           shortcut_id: 'research',
@@ -145,8 +150,10 @@ describe('OPL domain Agent projection', () => {
       {
         package_id: 'mas',
         enabled: true,
-        install_path: carrierDirectory,
-        provides: { skills: [{ id: 'med-autoscience' }] },
+        version: '1.0.0',
+        install_path: resolve('nonconventional-source'),
+        codex_skill_directory: skillsDirectory,
+        provides: { skills: [{ id: 'med-autoscience' }, { id: 'specialty', exposure: 'opt_in' }] },
       },
     ]
     expect(parseDomainAgentProjection(value, packages)).toEqual([
@@ -160,6 +167,19 @@ describe('OPL domain Agent projection', () => {
         skillsDirectory,
       },
     ])
+    const [agent] = parseDomainAgentProjection(value, packages)
+    const persona = domainAgentPresetDefinition(agent!).plugins.find((row) => row.id === 'persona')
+    expect(JSON.stringify(persona)).toContain('tool: med-autoscience.')
+    expect(parseDomainAgentProjection(value, [{ ...packages[0], version: '2.0.0' }])).toEqual([])
+    expect(
+      parseDomainAgentProjection(value, [{ ...packages[0], codex_skill_directory: undefined }]),
+    ).toEqual([])
+    const [entry] = value.app_state.agent_packages.directory.entries
+    entry.home_shortcuts[0].route.codex_visible_entry = 'med-autoscience:specialty'
+    expect(parseDomainAgentProjection(value, packages)).toEqual([])
+    entry.home_shortcuts[0].route.codex_visible_entry = 'med-autoscience:med-autoscience'
+    entry.dependency_readiness.status = 'missing'
+    expect(parseDomainAgentProjection(value, packages)).toEqual([])
   })
 
   it('reads domain agents over opld handshake + app.state.get + pack.list IPC', async () => {
@@ -197,11 +217,16 @@ describe('OPL domain Agent projection', () => {
               `${JSON.stringify({ jsonrpc: '2.0', id: req.id, result: { api_version: '2.0' } })}\n`,
             )
           } else if (req.method === 'app.state.get') {
-            const v2State = projection({ configured_carrier: null, capability_metadata: {} })
+            const v2State = projection({
+              configured_carrier: null,
+              installed_version: '1.0.0',
+              dependency_readiness: { status: 'ready', missing_package_ids: [] },
+            })
             v2State.app_state.agent_packages.directory.entries[0].home_shortcuts[0].route.codex_visible_entry =
               'med-autoscience:med-autoscience'
             conn.write(`${JSON.stringify({ jsonrpc: '2.0', id: req.id, result: v2State })}\n`)
           } else if (req.method === 'pack.list') {
+            expect(req.params?.include_codex_skill_directory).toBe(true)
             conn.write(
               `${JSON.stringify({
                 jsonrpc: '2.0',
@@ -211,7 +236,9 @@ describe('OPL domain Agent projection', () => {
                     {
                       package_id: 'mas',
                       enabled: true,
+                      version: '1.0.0',
                       install_path: carrierDirectory,
+                      codex_skill_directory: skillsDirectory,
                       provides: { skills: [{ id: 'med-autoscience' }] },
                     },
                   ],
