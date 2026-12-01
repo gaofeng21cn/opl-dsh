@@ -259,6 +259,30 @@ it('routes the official workspace picker through projectless creation and preser
   expect(workspace.openWorkspace).toBe(originalOpen)
 })
 
+it('adopts the latest picker draft when a sidebar action already started projectless creation', async () => {
+  const reservation = Promise.withResolvers<ReturnType<typeof sessionId>>()
+  const create = vi.fn(() => reservation.promise)
+  const workspace = { startSession: vi.fn(), openSession: vi.fn() }
+  const dispose = allowProjectlessSessions(workspace, create)
+  const firstDraft = vi.fn()
+  const latestDraft = vi.fn()
+
+  workspace.startSession('' as never)
+  void dispose.openProjectless(firstDraft)
+  const pickerNavigation = dispose.openProjectless(latestDraft)
+  reservation.resolve(sessionId('shared-projectless'))
+  await pickerNavigation
+
+  expect(create).toHaveBeenCalledTimes(1)
+  expect(firstDraft).not.toHaveBeenCalled()
+  expect(latestDraft).toHaveBeenCalledExactlyOnceWith('shared-projectless')
+  expect(workspace.openSession).toHaveBeenCalledExactlyOnceWith('shared-projectless')
+  expect(latestDraft.mock.invocationCallOrder[0]).toBeLessThan(
+    workspace.openSession.mock.invocationCallOrder[0]!,
+  )
+  dispose()
+})
+
 it('holds the conversation binding through draft adoption and releases it after navigation', async () => {
   const calls: string[] = []
   const workspace = { startSession: vi.fn(), openSession: vi.fn(() => calls.push('open')) }

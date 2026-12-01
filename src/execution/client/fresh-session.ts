@@ -111,18 +111,27 @@ export function allowProjectlessSessions(
   const original = workspace.startSession
   const originalOpen = workspace.openWorkspace
   let disposed = false
-  let pending: { signal: AbortSignal; promise: Promise<void> } | undefined
+  let pending:
+    | {
+        signal: AbortSignal
+        promise: Promise<void>
+        beforeOpen: ((id: SessionId) => void) | undefined
+      }
+    | undefined
   const openProjectless = (beforeOpen?: (id: SessionId) => void): Promise<void> => {
-    if (pending && !pending.signal.aborted) return pending.promise
+    if (pending && !pending.signal.aborted) {
+      pending.beforeOpen = beforeOpen
+      return pending.promise
+    }
     const signal = beginNavigation()
-    const attempt = { signal, promise: Promise.resolve() }
+    const attempt = { signal, promise: Promise.resolve(), beforeOpen }
     pending = attempt
     attempt.promise = createProjectless()
       .then((sessionId) => {
         if (disposed || signal.aborted) return
         const reference = retain(sessionId)
         try {
-          beforeOpen?.(sessionId)
+          attempt.beforeOpen?.(sessionId)
           if (!disposed && !signal.aborted) workspace.openSession(sessionId)
         } finally {
           // The official navigation call installs its main reference
