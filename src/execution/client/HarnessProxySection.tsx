@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HarnessDefinition } from '../contracts/catalog.ts'
 import { defaultExecutionT, type ExecutionSettingsT } from './execution-settings-locales.ts'
 import {

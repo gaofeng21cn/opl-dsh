@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { RecommendationPicker } from './RecommendationPicker.tsx'
 import { ModelAvailabilityStatus } from './ModelAvailabilityStatus.tsx'
 import { useExecutionCatalog } from './use-execution-catalog.ts'
-import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   displayModelName,
   displayModelSource,

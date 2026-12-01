@@ -6,7 +6,7 @@ import type { CoordinationCall, ExecutionCall } from '../../src/shared/client/re
 import type { SetupActions } from '../../src/setup/client/SetupScreen.tsx'
 import type { OplGatewaySectionInjected } from '../../src/gateway/client/OplGatewaySection.tsx'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   Button: ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) =>
     React.createElement('button', props, children),
 }))

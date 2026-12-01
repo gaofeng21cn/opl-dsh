@@ -1,7 +1,7 @@
 /** Three update choices share the existing General settings owner. */
 import { useEffect, useId, useState } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { OplUpdateStatus } from '../contracts.ts'
 import type { UpdateController } from './controller.ts'
 import { updatePolicy, validUpdatePolicy } from './policy.ts'

@@ -463,7 +463,7 @@ export function resolveExecutionT(locale?: ExecutionLocaleSource): ExecutionSett
   }
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'settings.oplExecution': ExecutionSettingsLocaleKey
   }

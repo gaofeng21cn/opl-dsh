@@ -9,7 +9,7 @@ import {
   labels,
 } from '../../src/shared/client/FeaturePreferences.tsx'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   IconChevronDownOutlineRegular: () => null,
   Menu: ({ anchor }: { anchor: React.ReactNode }) => createElement('div', null, anchor),
   Switch: (props: {

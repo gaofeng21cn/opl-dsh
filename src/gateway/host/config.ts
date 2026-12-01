@@ -1,8 +1,9 @@
 /** Plugin configuration for the OPL Gateway route and its fixed DeepSeek catalog. */
 import z from '@deepseek-ai/schemastery'
-import { RetryPolicySchema } from '@deepseek-ai/dsh-llm'
+import { resolveRetryPolicy, RetryPolicySchema } from '@deepseek-ai/dsh-llm'
 import type { RetryPolicyConfig } from '@deepseek-ai/dsh-llm'
 import {
+  catalogModelFields,
   DEFAULT_CONTEXT_WINDOW,
   DEFAULT_MAX_TOKENS,
   DEFAULT_STREAM_IDLE_TIMEOUT_MS,
@@ -20,17 +21,13 @@ export const CODEX_API_KEY_REF = 'OPL_GATEWAY_CODEX_API_KEY'
 /** Independent Grok-group credential used only by the Grok Build harness. */
 export const GROK_API_KEY_REF = 'OPL_GATEWAY_GROK_API_KEY'
 
-/** Default recoverable request failures; limits and backoff use the official normal defaults. */
+const officialRetry = resolveRetryPolicy(undefined, 'llm-opl-gateway')
+const officialNormalRetry = officialRetry.mode === 'normal' ? officialRetry : undefined
+
+/** Official normal retry policy plus recovery from a truncated Gateway stream. */
 export const DEFAULT_GATEWAY_RETRY_POLICY: RetryPolicyConfig = {
   mode: 'normal',
-  retryableCodes: [
-    'EMPTY_RESPONSE',
-    'RATE_LIMIT',
-    'SERVER',
-    'TIMEOUT',
-    'TRANSPORT',
-    'STREAM_CLOSED',
-  ],
+  retryableCodes: [...(officialNormalRetry?.retryableCodes ?? []), 'STREAM_CLOSED'],
 }
 
 /**
@@ -86,14 +83,8 @@ export interface Config {
 
 const catalogModel: z<DeepSeekCatalogModel> = z.object({
   id: z.string().required(),
-  name: z.string(),
-  description: z.string(),
-  contextWindow: z.number().step(1).min(1),
-  maxTokens: z.number().step(1).min(1),
+  ...catalogModelFields,
   inputModalities: z.array(z.union(MODEL_MODALITIES)).min(1).default(['text']),
-  imagePixelBudget: z.union([z.number().step(1).min(1), 'low']),
-  imageMaxBytes: z.number().step(1).min(1),
-  systemPromptUpdate: z.const('in-history'),
 })
 
 export const Config: z<Config> = z.object({

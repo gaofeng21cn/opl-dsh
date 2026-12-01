@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import type { ModelSelectionProjection } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { ExecutionCall } from '../../src/shared/client/remote-call.ts'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   IconCheckOutlineRegular: () => null,
   IconChevronDownOutlineRegular: () => null,
   IconChevronRightOutlineRegular: () => null,

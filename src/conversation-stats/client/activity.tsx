@@ -1,7 +1,7 @@
 /** Replace only the official activity pill's turn and step counters. */
 import { createElement, useMemo, useSyncExternalStore, type ComponentType } from 'react'
 import type { UseProjection } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '../contracts/index.ts'
 import type { StatisticsSettings } from './PreferenceRow.tsx'

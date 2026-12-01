@@ -3,9 +3,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 import { LiveTranscriptRow } from '../../src/execution/client/LiveTranscriptRow.tsx'
-import { DisclosureRow } from '@deepseek-ai/dsh-client-ui-primitives'
+import { DisclosureRow } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   IconThinkOutlineRegular: () => null,
   DisclosureRow: vi.fn(({ title, open, children, collapsedContent }: any) =>
     React.createElement('div', {}, title, open ? children : collapsedContent),

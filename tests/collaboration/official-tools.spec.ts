@@ -1,32 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import type { Context } from '@deepseek-ai/cordis'
 import { OfficialCollaborationBridge } from '../../src/collaboration/host/official-tools.ts'
 
 function fixture() {
   let dispose!: () => void
-  const toolSet = {
-    view: vi.fn(
-      () =>
-        new Map([
-          [
-            'send_message',
-            {
-              name: 'send_message',
-              description: 'Official message',
-              parameters: { type: 'object' },
-            },
-          ],
-          ['bash', { name: 'bash', description: 'Native shell', parameters: { type: 'object' } }],
-        ]),
-    ),
-    dispose: vi.fn(),
-  }
+  const definitions = [
+    { name: 'send_message', description: 'Official message', parameters: { type: 'object' } },
+    { name: 'bash', description: 'Native shell', parameters: { type: 'object' } },
+  ]
   const tools = {
-    resolve: vi.fn(async ({ signal }) => {
-      signal.throwIfAborted()
-      return toolSet
-    }),
-    executable: vi.fn(() => true),
+    getAll: vi.fn(() => definitions),
     execute: vi.fn(async () => ({
       results: [
         { result: { content: [{ type: 'text', text: 'official receipt' }], isError: false } },
@@ -63,30 +47,28 @@ function fixture() {
     bridge: new OfficialCollaborationBridge(ctx),
     agent,
     tools,
-    toolSet,
     dispose: () => dispose(),
   }
 }
 
 describe('official collaboration authority', () => {
   it('assembles the official persona with the actual member, selection and admitted tools', async () => {
-    const { bridge, agent, toolSet } = fixture()
+    const { bridge, agent } = fixture()
     const text = await bridge.instructions('member', new AbortController().signal)
     expect(agent.ctx.systemPrompt.assemble).toHaveBeenCalledWith(
       expect.objectContaining({
         agent,
         scope: agent,
         modelSelection: agent.model.current(),
-        toolSet,
+        toolStep: expect.any(ToolStep),
       }),
     )
     expect(text).toContain('Reviewer using resolved-model')
     expect(text).toContain('Official team policy')
     expect(text).not.toContain('Unrelated shell instructions')
-    expect(toolSet.dispose).toHaveBeenCalledOnce()
   })
   it('advertises only admitted collaboration tools and executes as the exact member', async () => {
-    const { bridge, agent, tools, toolSet } = fixture()
+    const { bridge, agent, tools } = fixture()
     const signal = new AbortController().signal
     expect((await bridge.tools('member', signal)).map((tool) => tool.name)).toEqual([
       'send_message',
@@ -99,22 +81,20 @@ describe('official collaboration authority', () => {
     expect(tools.execute).toHaveBeenCalledWith(
       expect.objectContaining({
         agent,
-        toolSet,
+        toolStep: expect.any(ToolStep),
         calls: [expect.objectContaining({ name: 'send_message', arguments: JSON.stringify(args) })],
       }),
     )
-    expect(toolSet.dispose).toHaveBeenCalledTimes(2)
   })
 
   it('refuses another identity, native shell access, and revoked tool admission', async () => {
-    const { bridge, tools, toolSet } = fixture()
+    const { bridge, tools } = fixture()
     const signal = new AbortController().signal
     await expect(bridge.call('other', 'send_message', {}, signal)).rejects.toThrow('未加载')
     await expect(bridge.call('member', 'bash', {}, signal)).rejects.toThrow('不属于')
-    tools.executable.mockReturnValue(false)
+    tools.getAll.mockReturnValue([])
     await expect(bridge.call('member', 'send_message', {}, signal)).rejects.toThrow('没有可执行')
     expect(tools.execute).not.toHaveBeenCalled()
-    expect(toolSet.dispose).toHaveBeenCalledOnce()
   })
 
   it('aborts admission after the collaboration plugin is disabled', async () => {

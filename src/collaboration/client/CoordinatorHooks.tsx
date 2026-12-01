@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { CoordinationCall } from '../../shared/client/remote-call.ts'
 import type { CoordinatorHooksStatus } from '../../contracts/types.ts'
 import css from '../../shared/client/SettingsSection.module.css'

@@ -72,10 +72,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           meta?: { origin?: string; parentSession?: string }
         }
         if (isChild(session?.header) || isChild(session?.meta)) return ''
-        const tools =
-          context.toolSet?.view?.(context.scope) ??
-          (context.toolSet as ReadonlyMap<string, unknown> | undefined)
-        if (tools?.has?.('structured_output')) return ''
+        if (context.toolStep?.declarations.some((tool) => tool.name === 'structured_output'))
+          return ''
         return [
           'Progress updates for multi-step work:',
           "- When a request will take roughly 3 or more tool calls, multi-file investigation, or a long-running command, write a concise 1–2 sentence update in the user's language before the first tool call explaining your goal and first step.",

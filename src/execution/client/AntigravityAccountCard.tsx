@@ -45,7 +45,7 @@ export const antigravityAccountEn: Record<LocaleKey, string> = {
   failed: 'Could not start sign-in. Check your Antigravity CLI installation.',
   models: 'Available account models',
 }
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'settings.antigravityAccount': LocaleKey
   }

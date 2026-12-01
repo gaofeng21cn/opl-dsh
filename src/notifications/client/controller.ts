@@ -2,7 +2,8 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { NoticeLocaleKey } from './locales.ts'
-import type { TaskNotice } from './tracker.ts'
+
+export type TaskNotice = 'ended' | 'failed'
 
 const preferenceKey = 'opl.task-notifications.enabled.v1'
 export type NoticeStatus = 'ready' | 'permission' | 'denied' | 'unsupported' | 'sent' | 'failure'

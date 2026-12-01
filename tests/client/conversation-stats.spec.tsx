@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, memo, useSyncExternalStore, type ComponentType } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { UseProjection } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -22,7 +22,7 @@ const zh = {
 }
 
 // The official runtime supplies primitive peer dependencies; the isolated Desktop test exercises its real Menu.
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   IconChevronDownOutlineRegular: () => null,
   Menu: ({
     anchor,

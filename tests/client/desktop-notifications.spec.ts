@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Context } from '@deepseek-ai/cordis'
+import { Context, Service } from '@deepseek-ai/cordis'
+import type {
+  SessionStatus,
+  SessionStatusSnapshot,
+} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { TaskNoticeTracker } from '../../src/notifications/client/tracker.ts'
 import {
   TaskNotificationController,
   type NotificationEnvironment,
 } from '../../src/notifications/client/controller.ts'
+import * as notifications from '../../src/notifications/client/index.tsx'
 import { apply } from '../../src/notifications/client/index.tsx'
 import { zh } from '../../src/notifications/client/locales.ts'
 
@@ -34,10 +38,15 @@ vi.mock('@deepseek-ai/dsh-client-store', () => ({
     }
   },
 }))
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({ Button: () => null, Switch: () => null }))
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
+  Button: () => null,
+  Switch: () => null,
+}))
 
 const id = 'notification-test' as SessionId
+const second = 'notification-second' as SessionId
 const child = 'notification-child' as SessionId
+const subagentRef = 'notification-subagent-ref' as SessionId
 
 function environment() {
   let permission: NotificationPermission | 'unsupported' = 'granted'
@@ -90,34 +99,6 @@ function fire(notice: Notification, type: 'show' | 'error' | 'click' | 'close') 
 }
 
 afterEach(() => vi.unstubAllGlobals())
-
-describe('live task notification transitions', () => {
-  it('ignores idle baselines, deduplicates statuses, and starts a fresh notice for each run', () => {
-    const tracker = new TaskNoticeTracker()
-    expect(tracker.status(id, false)).toBeUndefined()
-    tracker.status(id, true)
-    tracker.status(id, true)
-    expect(tracker.status(id, false)).toBe('ended')
-    expect(tracker.status(id, false)).toBeUndefined()
-    tracker.status(id, true)
-    expect(tracker.status(id, false)).toBe('ended')
-  })
-  it('reports one failure, suppresses its ending, and does not turn disconnect or removal into completion', () => {
-    const tracker = new TaskNoticeTracker()
-    expect(tracker.failure(id)).toBeUndefined()
-    tracker.status(id, true)
-    expect(tracker.failure(id)).toBe('failed')
-    tracker.status(id, true)
-    expect(tracker.failure(id)).toBeUndefined()
-    expect(tracker.status(id, false)).toBeUndefined()
-    tracker.status(id, true)
-    tracker.reset()
-    expect(tracker.status(id, false)).toBeUndefined()
-    tracker.status(id, true)
-    tracker.remove(id)
-    expect(tracker.status(id, false)).toBeUndefined()
-  })
-})
 
 describe('system notification delivery and settings', () => {
   it('suppresses foreground or disabled tasks without replay and preserves the toggle across mounts', () => {
@@ -192,245 +173,277 @@ describe('system notification delivery and settings', () => {
   })
 })
 
-it('mounts real public event listeners: root and harness runs notify, internal subagents and reconnect baselines do not', () => {
+function makeStatus(overrides: Partial<SessionStatus> = {}): SessionStatus {
+  return {
+    running: false,
+    pendingInteraction: undefined,
+    completionUnread: false,
+    completionFailed: false,
+    ...overrides,
+  }
+}
+
+async function mountNotifications(
+  options: {
+    initialStatuses?: Array<readonly [SessionId, SessionStatus]>
+    initialReady?: boolean
+    rows?: Record<
+      string,
+      { displayTitle?: string; projections?: { values?: { title?: string } }; origin?: string }
+    >
+    subagentIds?: readonly SessionId[]
+  } = {},
+) {
   const harness = environment()
   class BrowserNotification {
     static permission = 'granted'
-    constructor(title: string, options: NotificationOptions) {
-      return harness.env.create(title, options)
+    constructor(title: string, opts: NotificationOptions) {
+      return harness.env.create(title, opts)
     }
   }
   vi.stubGlobal('Notification', BrowserNotification)
   vi.stubGlobal('window', { localStorage: harness.env.storage, focus: harness.focus })
   vi.stubGlobal('document', { visibilityState: 'hidden', hasFocus: () => false })
-  const listeners = new Map<string, (...args: unknown[]) => void>()
-  const cleanups: Array<() => void> = []
-  let generation: { id: number } | undefined = { id: 1 }
-  let generationChanged = () => {}
-  const rows = {
-    [id]: { displayTitle: 'M3.1 实际任务' },
-    [child]: { displayTitle: '内部子任务', origin: 'subagent' },
-  }
-  const ctx = {
-    effect: (factory: () => () => void) => {
-      cleanups.push(factory())
-    },
-    remote: {
-      session: { list: async () => ({ ok: true, value: { items: [] } }) },
-      $on: (name: string, listener: (...args: unknown[]) => void) => {
-        listeners.set(name, listener)
-        return () => {
-          listeners.delete(name)
-        }
-      },
-    },
-    sessions: { list: { getSnapshot: () => ({ byId: rows }) }, subagentAddress: () => undefined },
-    connection: {
-      generation: {
-        getSnapshot: () => generation,
-        subscribe: (listener: () => void) => {
-          generationChanged = listener
-          return () => {
-            generationChanged = () => {}
-          }
-        },
-      },
-    },
-    locale: { register: () => () => {}, bind: () => (key: keyof typeof zh) => zh[key] },
-    slots: {
-      inject: (_seat: string, install: () => unknown) => {
-        cleanups.push(install() as () => void)
-      },
-      register: () => () => {},
-    },
-  } as unknown as Context
-  apply(ctx)
-  const status = (session: SessionId, running: boolean) =>
-    listeners.get('api-session/status')!(session, running)
-  status(id, false)
-  status(child, true)
-  status(child, false)
-  status(id, true)
-  status(id, false)
-  status(id, false)
-  status(id, true)
-  listeners.get('api-session/error')!(id, 'secret tool diagnostic')
-  status(id, false)
-  status(id, true)
-  generation = undefined
-  generationChanged()
-  generation = { id: 2 }
-  generationChanged()
-  status(id, false)
-  expect(harness.notices.map(({ title, options }) => ({ title, body: options.body }))).toEqual([
-    { title: '任务已结束', body: 'M3.1 实际任务' },
-    { title: '任务失败', body: 'M3.1 实际任务' },
-  ])
-  cleanups.reverse().forEach((dispose) => dispose())
-  expect(listeners.size).toBe(0)
-})
 
-function mountedNotifications() {
-  const harness = environment()
-  class BrowserNotification {
-    static permission = 'granted'
-    constructor(title: string, options: NotificationOptions) {
-      return harness.env.create(title, options)
+  let statusSnapshot: SessionStatusSnapshot = new Map(options.initialStatuses ?? [])
+  const statusListeners = new Set<() => void>()
+  let readySnapshot = options.initialReady ?? true
+  const readyListeners = new Set<() => void>()
+  const rows = options.rows ?? {}
+  const subagentSet = new Set(options.subagentIds ?? [])
+  const slotCleanups: Array<() => void> = []
+
+  const root = new Context()
+  class StubService extends Service {
+    constructor(ctx: Context, name: string, methods: object) {
+      super(ctx, name)
+      Object.assign(this, methods)
     }
   }
-  vi.stubGlobal('Notification', BrowserNotification)
-  vi.stubGlobal('window', { localStorage: harness.env.storage, focus: harness.focus })
-  // An occluded window can stay visible while losing focus.
-  vi.stubGlobal('document', { visibilityState: 'visible', hasFocus: () => false })
-  const listeners = new Map<string, (...args: unknown[]) => void>()
-  const cleanups: Array<() => void> = []
-  let generation: { id: number } | undefined = { id: 1 }
-  let changed = () => {}
-  const reads: Array<
-    ReturnType<
-      typeof Promise.withResolvers<{
-        ok: true
-        value: { items: Array<{ sessionId: SessionId; running: boolean }> }
-      }>
-    >
-  > = []
-  const rows: Record<string, { displayTitle: string; origin?: string }> = {}
-  const ctx = {
-    effect: (factory: () => () => void) => cleanups.push(factory()),
-    remote: {
-      session: {
-        list: () => {
-          // This adapter models wire responses without accessing a real account.
-          const read = Promise.withResolvers<{
-            ok: true
-            value: { items: Array<{ sessionId: SessionId; running: boolean }> }
-          }>()
-          reads.push(read)
-          return read.promise
-        },
-      },
-      $on: (name: string, listener: (...args: unknown[]) => void) => {
-        listeners.set(name, listener)
-        return () => {
-          listeners.delete(name)
-        }
-      },
-    },
-    sessions: { list: { getSnapshot: () => ({ byId: rows }) }, subagentAddress: () => undefined },
-    connection: {
-      generation: {
-        getSnapshot: () => generation,
+  await root.plugin({
+    name: 'notification-test-services',
+    apply(provider: Context) {
+      new StubService(provider, 'sessions', {
+        list: { getSnapshot: () => ({ byId: rows }) },
+        subagentAddress: (sessionId: SessionId) =>
+          subagentSet.has(sessionId) ? { parentSessionId: id } : undefined,
+      })
+      new StubService(provider, 'uiSession', {})
+      new StubService(provider, 'uiSession.sessionStatus', {
+        getSnapshot: () => statusSnapshot,
         subscribe: (listener: () => void) => {
-          changed = listener
-          return () => {
-            changed = () => {}
-          }
+          statusListeners.add(listener)
+          return () => statusListeners.delete(listener)
         },
-      },
+        readingReady: {
+          getSnapshot: () => readySnapshot,
+          subscribe: (listener: () => void) => {
+            readyListeners.add(listener)
+            return () => readyListeners.delete(listener)
+          },
+        },
+      })
+      new StubService(provider, 'locale', {
+        register: () => () => {},
+        bind: () => (key: keyof typeof zh) => zh[key],
+      })
+      new StubService(provider, 'slots', {
+        inject: (_seat: string, install: () => () => void) => {
+          slotCleanups.push(install())
+        },
+        register: () => () => {},
+      })
     },
-    locale: { register: () => () => {}, bind: () => (key: keyof typeof zh) => zh[key] },
-    slots: {
-      inject: (_seat: string, install: () => unknown) => cleanups.push(install() as () => void),
-      register: () => () => {},
-    },
-  } as unknown as Context
-  apply(ctx)
+  })
+  await root.plugin(notifications)
+
+  const publishStatuses = (entries: Array<readonly [SessionId, SessionStatus]>) => {
+    statusSnapshot = new Map(entries)
+    for (const listener of [...statusListeners]) listener()
+  }
+  const setReady = (ready: boolean) => {
+    readySnapshot = ready
+    for (const listener of [...readyListeners]) listener()
+  }
+
   return {
     harness,
-    reads,
     rows,
-    emit: (name: string, ...args: unknown[]) => listeners.get(name)!(...args),
-    generation: (value: typeof generation) => {
-      generation = value
-      changed()
+    statusListeners,
+    readyListeners,
+    publishStatuses,
+    setReady,
+    dispose: async () => {
+      await root.fiber.dispose()
+      slotCleanups.reverse().forEach((fn) => fn())
     },
-    dispose: () => cleanups.reverse().forEach((cleanup) => cleanup()),
   }
 }
-const runningRow = {
-  sessionId: id,
-  projections: { values: { title: 'CLI 派发任务' } },
-  running: true,
-}
-const idleRow = { sessionId: child, title: '旧结束任务', running: false }
 
-it('arms active tasks after Client mount and reconnect without replaying idle histories', async () => {
-  const mounted = mountedNotifications()
-  try {
-    mounted.reads[0]!.resolve({ ok: true, value: { items: [runningRow, idleRow] } })
-    await Promise.resolve()
-    expect(mounted.harness.notices).toHaveLength(0)
-    mounted.emit('api-session/status', id, false)
-    mounted.emit('api-session/status', child, false)
-    expect(mounted.harness.notices).toHaveLength(1)
-    mounted.generation(undefined)
-    mounted.generation({ id: 2 })
-    mounted.reads[1]!.resolve({ ok: true, value: { items: [runningRow, idleRow] } })
-    await Promise.resolve()
-    mounted.emit('api-session/error', id, 'private failure')
-    mounted.emit('api-session/status', id, false)
-    expect(mounted.harness.notices.map(({ title }) => title)).toEqual(['任务已结束', '任务失败'])
-  } finally {
-    mounted.dispose()
-  }
-})
-
-it('notifies CLI additions before the sidebar has published their rows and keeps internal children silent', () => {
-  const mounted = mountedNotifications()
-  try {
-    mounted.emit('api-session/added', runningRow)
-    mounted.emit('api-session/status', id, true)
-    mounted.emit('api-session/status', id, false)
-    mounted.emit('api-session/added', { ...runningRow, sessionId: child, origin: 'subagent' })
-    mounted.emit('api-session/status', child, false)
-    expect(mounted.harness.notices.map(({ options }) => options.body)).toEqual(['CLI 派发任务'])
-  } finally {
-    mounted.dispose()
-  }
-})
-
-it('does not rearm an ended or removed task from a late running baseline', async () => {
-  const mounted = mountedNotifications()
-  try {
-    mounted.emit('api-session/added', runningRow)
-    mounted.emit('api-session/status', id, false)
-    mounted.emit('api-session/removed', child)
-    mounted.reads[0]!.resolve({
-      ok: true,
-      value: { items: [runningRow, { ...runningRow, sessionId: child }] },
+describe('official uiSession.sessionStatus integration', () => {
+  it('requires uiSession.sessionStatus via Cordis inject before reading it', async () => {
+    const root = new Context()
+    await root.plugin({
+      name: 'missing-session-status',
+      apply(provider: Context) {
+        provider.provide('sessions', {
+          list: { getSnapshot: () => ({ byId: {} }) },
+          subagentAddress: () => undefined,
+        })
+        provider.provide('uiSession', {})
+        provider.provide('locale', {
+          register: () => () => {},
+          bind: () => (k: keyof typeof zh) => zh[k],
+        })
+        provider.provide('slots', { inject: () => {}, register: () => () => {} })
+      },
     })
-    await Promise.resolve()
-    mounted.emit('api-session/status', id, false)
-    mounted.emit('api-session/status', child, false)
-    expect(mounted.harness.notices).toHaveLength(1)
-  } finally {
-    mounted.dispose()
-  }
-})
+    expect(notifications.inject).toContain('uiSession.sessionStatus')
+    let mounted = false
+    await root.plugin({
+      name: 'probe',
+      inject: notifications.inject,
+      apply() {
+        mounted = true
+      },
+    })
+    expect(mounted).toBe(false)
+    expect(() => apply({ uiSession: {} } as unknown as Context)).toThrow()
+    await root.fiber.dispose()
+  })
 
-it('fences baseline replies from lost connections and disposed notification plugins', async () => {
-  const mounted = mountedNotifications()
-  mounted.generation({ id: 2 })
-  mounted.reads[0]!.resolve({ ok: true, value: { items: [runningRow] } })
-  await Promise.resolve()
-  mounted.emit('api-session/status', id, false)
-  expect(mounted.harness.notices).toHaveLength(0)
-  mounted.dispose()
-  mounted.reads[1]!.resolve({ ok: true, value: { items: [runningRow] } })
-  await Promise.resolve()
-  expect(mounted.harness.notices).toHaveLength(0)
-})
+  it('arms active tasks on mount, notifies ended and failed completions, ignores idle/unread baselines, manual unread marks, and internal subagents', async () => {
+    const mounted = await mountNotifications({
+      initialReady: false,
+      initialStatuses: [
+        [id, makeStatus({ running: true })],
+        [second, makeStatus({ running: false, completionUnread: true })],
+      ],
+      rows: {
+        [id]: { displayTitle: 'M3.1 实际任务' },
+        [second]: { projections: { values: { title: '投影标题会话' } } },
+        [child]: { displayTitle: '内部子任务', origin: 'subagent' },
+        [subagentRef]: { displayTitle: '引用子任务' },
+      },
+      subagentIds: [subagentRef],
+    })
+    try {
+      // Async reading baseline arrives: must NOT trigger notifications on idle/unread sessions.
+      mounted.publishStatuses([
+        [id, makeStatus({ running: true })],
+        [second, makeStatus({ running: false, completionUnread: true })],
+      ])
+      mounted.setReady(true)
+      expect(mounted.harness.notices).toHaveLength(0)
 
-it('contains a rejected baseline read and continues delivering later live CLI runs', async () => {
-  const mounted = mountedNotifications()
-  try {
-    mounted.reads[0]!.reject(Error('private transport details'))
-    await Promise.resolve()
-    mounted.emit('api-session/added', runningRow)
-    mounted.emit('api-session/status', id, false)
-    expect(mounted.harness.notices).toHaveLength(1)
-    expect(mounted.reads).toHaveLength(1)
-  } finally {
-    mounted.dispose()
-  }
+      mounted.publishStatuses([
+        [id, makeStatus({ running: true })],
+        [second, makeStatus({ running: false, completionUnread: true })],
+        [child, makeStatus({ running: true })],
+        [subagentRef, makeStatus({ running: true })],
+      ])
+      expect(mounted.harness.notices).toHaveLength(0)
+
+      // Active-on-mount session completes, while internal subagents also finish silently.
+      mounted.publishStatuses([
+        [id, makeStatus({ running: false, completionUnread: true })],
+        [second, makeStatus({ running: false, completionUnread: true })],
+        [child, makeStatus({ running: false, completionUnread: true })],
+        [subagentRef, makeStatus({ running: false, completionUnread: true })],
+      ])
+      expect(
+        mounted.harness.notices.map(({ title, options }) => ({ title, body: options.body })),
+      ).toEqual([{ title: '任务已结束', body: 'M3.1 实际任务' }])
+
+      // Consecutive runs on already-unread sessions notify each completion and failure.
+      mounted.publishStatuses([
+        [id, makeStatus({ running: true, completionUnread: true })],
+        [second, makeStatus({ running: true, completionUnread: true })],
+      ])
+      mounted.publishStatuses([
+        [id, makeStatus({ running: false, completionUnread: true, completionFailed: true })],
+        [second, makeStatus({ running: false, completionUnread: true })],
+      ])
+      expect(
+        mounted.harness.notices.map(({ title, options }) => ({ title, body: options.body })),
+      ).toEqual([
+        { title: '任务已结束', body: 'M3.1 实际任务' },
+        { title: '任务失败', body: 'M3.1 实际任务' },
+        { title: '任务已结束', body: '投影标题会话' },
+      ])
+
+      // A subsequent run after a failure must NOT remain muted; it notifies when succeeding.
+      mounted.publishStatuses([
+        [id, makeStatus({ running: true, completionUnread: true, completionFailed: true })],
+      ])
+      mounted.publishStatuses([
+        [id, makeStatus({ running: false, completionUnread: true, completionFailed: false })],
+      ])
+      expect(
+        mounted.harness.notices.map(({ title, options }) => ({ title, body: options.body })),
+      ).toEqual([
+        { title: '任务已结束', body: 'M3.1 实际任务' },
+        { title: '任务失败', body: 'M3.1 实际任务' },
+        { title: '任务已结束', body: '投影标题会话' },
+        { title: '任务已结束', body: 'M3.1 实际任务' },
+      ])
+    } finally {
+      await mounted.dispose()
+    }
+    expect(mounted.statusListeners.size).toBe(0)
+    expect(mounted.readyListeners.size).toBe(0)
+  })
+
+  it('fences completions that occurred while disconnected and keeps still-running tasks armed after reconnect', async () => {
+    const mounted = await mountNotifications({
+      initialReady: true,
+      initialStatuses: [
+        [id, makeStatus({ running: true })],
+        [second, makeStatus({ running: true })],
+      ],
+      rows: {
+        [id]: { displayTitle: '断线期间已结束任务' },
+        [second]: { displayTitle: '重连后仍在运行任务' },
+      },
+    })
+    try {
+      mounted.setReady(false)
+      mounted.publishStatuses([
+        [id, makeStatus({ running: false, completionUnread: true })],
+        [second, makeStatus({ running: true })],
+      ])
+      mounted.setReady(true)
+      expect(mounted.harness.notices).toHaveLength(0)
+
+      mounted.publishStatuses([
+        [id, makeStatus({ running: false, completionUnread: true })],
+        [second, makeStatus({ running: false, completionUnread: true })],
+      ])
+      expect(
+        mounted.harness.notices.map(({ title, options }) => ({ title, body: options.body })),
+      ).toEqual([{ title: '任务已结束', body: '重连后仍在运行任务' }])
+    } finally {
+      await mounted.dispose()
+    }
+  })
+
+  it('ignores manual unread flips on idle sessions and falls back to session id when no title exists', async () => {
+    const mounted = await mountNotifications({
+      initialReady: true,
+      initialStatuses: [[id, makeStatus({ running: false, completionUnread: false })]],
+      rows: {},
+    })
+    try {
+      mounted.publishStatuses([[id, makeStatus({ running: false, completionUnread: true })]])
+      expect(mounted.harness.notices).toHaveLength(0)
+
+      mounted.publishStatuses([[id, makeStatus({ running: true })]])
+      mounted.publishStatuses([[id, makeStatus({ running: false, completionUnread: true })]])
+      expect(
+        mounted.harness.notices.map(({ title, options }) => ({ title, body: options.body })),
+      ).toEqual([{ title: '任务已结束', body: id }])
+    } finally {
+      await mounted.dispose()
+    }
+  })
 })

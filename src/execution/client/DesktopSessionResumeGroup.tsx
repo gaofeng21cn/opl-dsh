@@ -4,7 +4,7 @@ import {
   IconChevronRightOutlineRegular,
   MenuGroup,
   StateDot,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DesktopSessionDiscoveryResult, DesktopSessionSummary } from '../contracts/views.ts'
 import type { ExecutionCall as Call } from '../../shared/client/remote-call.ts'
 import css from './CombinationSelect.module.css'

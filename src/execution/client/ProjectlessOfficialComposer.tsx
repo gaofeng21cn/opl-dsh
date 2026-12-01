@@ -6,11 +6,11 @@ import type {
   WorkspaceBrowserProps,
   WorkspacePickerProps,
 } from '@deepseek-ai/dsh-client-ui-workspace/client'
-import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
-import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { isProjectlessSession } from './fresh-session.ts'
 
-type ResidentComposerProps = ComposerBarProps & { readonly sessionId?: string }
+type ResidentComposerProps = ComposerBarProps
 
 /** Locale namespace for the official composer's Session restoration state. */
 export const PROJECTLESS_COMPOSER_NAMESPACE = 'conversation.oplProjectlessComposer'
@@ -25,7 +25,7 @@ export const projectlessComposerEn: Record<keyof typeof projectlessComposerZh, s
   projectless: 'Work outside a project',
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'conversation.oplProjectlessComposer': keyof typeof projectlessComposerZh
   }

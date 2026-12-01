@@ -1,6 +1,6 @@
 /** One app-owned first-run dialog; provider services retain authentication and model selection. */
 import { useEffect, useState } from 'react'
-import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   OplGatewaySection,
   type OplGatewaySectionProps,

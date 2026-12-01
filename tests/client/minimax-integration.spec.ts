@@ -11,7 +11,7 @@ import type {
 import { minimaxAccountZh } from '../../src/execution/client/minimax-account-locales.ts'
 
 const state = vi.hoisted(() => ({ catalogMounts: 0 }))
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   Button: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) =>
     React.createElement('button', props),
   IconChevronDownOutlineRegular: () => null,

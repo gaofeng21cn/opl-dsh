@@ -1,7 +1,11 @@
 /** A compact status pill aligned with the official sidebar update indicator. */
 import { useSyncExternalStore, useEffect, useRef, useState } from 'react'
-import { Button, IconDownloadOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import {
+  Button,
+  IconDownloadOutlineRegular,
+  Modal,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { OplUpdateRestart } from '../contracts.ts'
 import type { UpdateController } from './controller.ts'
 import { useUpdateCountdown } from './countdown.ts'

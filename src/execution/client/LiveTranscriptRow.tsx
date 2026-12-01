@@ -1,6 +1,9 @@
 /** Live reasoning and progress in the ordinary conversation, using actual stream events. */
 import { useState } from 'react'
-import { DisclosureRow, IconThinkOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  DisclosureRow,
+  IconThinkOutlineRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ChatNodeViewProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import css from './LiveTranscriptRow.module.css'
 

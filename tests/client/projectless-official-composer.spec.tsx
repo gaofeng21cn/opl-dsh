@@ -3,7 +3,7 @@ import { createTestDom } from './dom.ts'
 import { act, createElement, memo, useSyncExternalStore, type ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComposerBarProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   installProjectlessOfficialComposer,
@@ -12,7 +12,7 @@ import {
 } from '../../src/execution/client/ProjectlessOfficialComposer.tsx'
 import { markProjectlessSession } from '../../src/execution/client/fresh-session.ts'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({ StateDot: () => null }))
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({ StateDot: () => null }))
 
 const liveProps = {
   useInput: (select: (value: object) => unknown) => select({}),

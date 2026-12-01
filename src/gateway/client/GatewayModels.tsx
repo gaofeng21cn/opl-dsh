@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { GatewayGroupStatus } from '../contracts/account.ts'
 import { gatewayModelChoices } from '../shared/model-choices.ts'
 import { splitProxyHint, summarizeDiscoveryErrors } from './discovery-errors.ts'

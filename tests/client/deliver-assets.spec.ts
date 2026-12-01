@@ -43,7 +43,8 @@ runInNewContext(
       __ModuleLoader__: {
         load({ factory }: { factory: (require: (id: string) => unknown) => typeof exported }) {
           exported = factory((id) =>
-            id === '@deepseek-ai/dsh-client-ui-primitives'
+            id === '@deepseek-ai/dsh-client-ui-primitives/client' ||
+            id === '@deepseek-ai/dsh-client-ui-slots/client'
               ? unusedDependency(id)
               : id === '@deepseek-ai/dsh-client-store'
                 ? storeModule.exports

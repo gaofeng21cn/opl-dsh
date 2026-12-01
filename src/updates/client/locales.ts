@@ -225,7 +225,7 @@ export const en: Record<UpdateLocaleKey, string> = {
   noticeStale: 'Update information may be out of date. Check again in Updates settings.',
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'settings.oplUpdates': UpdateLocaleKey
   }

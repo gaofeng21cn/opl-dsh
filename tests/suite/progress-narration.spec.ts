@@ -32,8 +32,8 @@ it('adds progress instructions to the native main session even when external exe
     { meta: { parentSession: 'root' } },
   ])
     expect(render({ session } as AssembleContext)).toBe('')
-  const view = vi.fn(() => new Map([['structured_output', {}]]))
-  expect(render({ toolSet: { view } } as unknown as AssembleContext)).toBe('')
+  const declarations = [{ name: 'structured_output' }]
+  expect(render({ toolStep: { declarations } } as unknown as AssembleContext)).toBe('')
   config.dshProgressNarration = Config({ dshProgressNarration: false }).dshProgressNarration
   expect(render({})).toBe('')
 })

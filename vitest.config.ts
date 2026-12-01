@@ -1,7 +1,20 @@
 import { defineConfig } from 'vitest/config'
 import { transformSync } from 'esbuild'
+import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
+  resolve: {
+    // Client plugin exports use the Desktop module loader. Vitest runs their source.
+    alias: ['slots', 'primitives', 'dockkit', 'session-status'].map((name) => ({
+      find: `@deepseek-ai/dsh-client-ui-${name}/client`,
+      replacement: fileURLToPath(
+        new URL(
+          `./node_modules/@deepseek-ai/dsh-client-ui-${name}/src/client/index.ts`,
+          import.meta.url,
+        ),
+      ),
+    })),
+  },
   plugins: [
     {
       name: 'standard-decorators',

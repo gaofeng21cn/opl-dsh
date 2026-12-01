@@ -5,12 +5,16 @@ import {
   IconCopyOutlineRegular,
   Tooltip,
   writeClipboard,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   ChatNodeViewProps,
   UserContentAttachment,
 } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { PropsRenderSlots, SessionIdOf, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type {
+  PropsRenderSlots,
+  SessionIdOf,
+  StoredEntry,
+} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { MessageEditSession } from './message-edit-session.ts'
 import { MessageEditAction } from './MessageEditAction.tsx'

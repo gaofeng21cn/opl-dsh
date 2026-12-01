@@ -1,6 +1,8 @@
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
+import * as NativeRegistry from '@deepseek-ai/dsh-tool-registry-native'
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -77,6 +79,7 @@ async function setup(harness: HarnessService) {
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(Tools)
+  await ctx.plugin(NativeRegistry)
   const agentScope = createScope(ctx)
   const agent = { id: 'agent-a', ctx: agentScope.ctx } as unknown as Agent
   agent.ctx = createScope(ctx, agent).ctx
@@ -85,8 +88,8 @@ async function setup(harness: HarnessService) {
   return { ctx, agent }
 }
 
-const exec = (signal = new AbortController().signal, toolSet?: unknown) =>
-  ({ signal, ...(toolSet ? { toolSet } : {}) }) as never
+const exec = (signal = new AbortController().signal, toolStep?: ToolStep) =>
+  ({ signal, ...(toolStep ? { toolStep } : {}) }) as never
 
 const officialTool = (name: string): ToolDefinition => ({
   name,
@@ -139,24 +142,17 @@ describe('DSH collaboration tool cutover', () => {
     const { harness, calls } = stubHarness()
     const { ctx, agent } = await setup(harness)
     try {
-      ctx.get('tools')!.register(officialTool('subagent'), { when: () => true })
       const tool = ctx.get('tools')!.get('delegate_to_harness', agent)!
-      await expect(tool.execute(nativeRequest, exec())).rejects.toThrow(
+      const signal = new AbortController().signal
+      const before = ToolStep.capture(ctx.tools, agent)
+      ctx.tools.register(officialTool('subagent'))
+      await expect(tool.execute(nativeRequest, exec(signal, before))).rejects.toThrow(
         '当前对话没有可执行的官方内部委派工具',
       )
-      const signal = new AbortController().signal
-      const toolSet = await ctx.get('tools')!.resolve({
-        agent,
-        modelSelection: { provider: 'fixture', model: 'fixture' },
-        signal,
-      })
-      try {
-        await expect(tool.execute(nativeRequest, exec(signal, toolSet))).rejects.toThrow(
-          '当前可用的官方工具：subagent。',
-        )
-      } finally {
-        toolSet.dispose()
-      }
+      const after = ToolStep.capture(ctx.tools, agent)
+      await expect(tool.execute(nativeRequest, exec(signal, after))).rejects.toThrow(
+        '当前可用的官方工具：subagent。',
+      )
       expect(calls).toHaveLength(0)
     } finally {
       await ctx.fiber.dispose()

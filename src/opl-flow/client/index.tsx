@@ -18,7 +18,7 @@ export const oplFlowEn = {
   panel: 'OPL Flow',
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     oplFlow: keyof typeof oplFlowZh
   }

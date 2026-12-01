@@ -2,10 +2,10 @@
 import * as cordis from '@deepseek-ai/cordis'
 import * as ts from 'typescript/unstable/ast'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { withTypeScriptSources } from '../../scripts/lib/typescript-source.mjs'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   Button: () => null,
   IconCheckOutlineRegular: () => null,
   IconChevronDownOutlineRegular: () => null,

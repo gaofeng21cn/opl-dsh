@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { NativeShellStatus } from './contracts/selection.ts'
 import css from '../shared/client/SettingsSection.module.css'
 
@@ -79,7 +79,7 @@ export function NativeShellPreference({
     </div>
   )
 }
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'settings.oplNativeShell': keyof typeof nativeShellLabels.zh
   }

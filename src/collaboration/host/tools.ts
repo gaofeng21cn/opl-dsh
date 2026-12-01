@@ -76,9 +76,10 @@ export function installCollaborationTools(ctx: Context, harness: HarnessService)
               )
               const definition = catalog.harnesses.find((item) => item.id === target?.harnessRef)
               if (target?.harnessRef === 'dsh' || definition?.kind === 'dsh') {
-                const official = ['spawn_teammate', 'subagent'].filter((name) =>
-                  scope.tools.executable(name, agent, exec.toolSet),
-                )
+                const official = ['spawn_teammate', 'subagent'].filter((name) => {
+                  const tool = scope.tools.get(name, agent)
+                  return tool && (!exec.toolStep || exec.toolStep.declares(tool))
+                })
                 const next = official.length
                   ? `请直接使用当前可用的官方工具：${official.join('、')}。`
                   : '当前对话没有可执行的官方内部委派工具，请启用官方智能体团队或 subagent 插件。'

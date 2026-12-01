@@ -1,6 +1,6 @@
 /** Message-local edit action, placed beside the official copy action. */
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { IconEditOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconEditOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   messageEditCopy,
   messageEditUnavailableCopy,

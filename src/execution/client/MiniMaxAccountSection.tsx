@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MiniMaxAccountLocaleKey } from './minimax-account-locales.ts'
 import type {
   MiniMaxAccountLoginRequest,

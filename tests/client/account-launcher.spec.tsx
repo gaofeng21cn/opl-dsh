@@ -7,7 +7,7 @@ import { notifyAccountChanged } from '../../src/gateway/client/account-changes.t
 import { zh } from '../../src/gateway/client/locales.ts'
 
 const menu = vi.hoisted(() => ({ select: undefined as ((id: string) => void) | undefined }))
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   Menu: ({ anchor, onSelect }: { anchor: ReactNode; onSelect: (id: string) => void }) => {
     menu.select = onSelect
     return anchor

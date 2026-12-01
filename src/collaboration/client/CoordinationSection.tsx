@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ExecutableBrowser } from '../../shared/client/ExecutableBrowser.tsx'
-import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from '../../shared/client/SettingsSection.module.css'
 import type { CoordinationStatus as Status } from '../../contracts/types.ts'
 import { useCooperationSettings } from './use-cooperation-settings.ts'

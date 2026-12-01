@@ -19,7 +19,7 @@ import type { ModelSelectionProjection } from '@deepseek-ai/dsh-api-session-cont
 import type { ExecutionCall } from '../../src/shared/client/remote-call.ts'
 import { displayModelName } from '../../src/shared/models.ts'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   // The published primitives package is not loadable from this offline install
   // (it needs `clsx`), so the atoms the button uses are stood in for by
   // pass-through elements. Nothing under test lives inside them.

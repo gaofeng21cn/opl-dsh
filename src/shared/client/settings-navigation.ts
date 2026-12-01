@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { resolveSlotLabel, type SlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
+import { resolveSlotLabel, type SlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SUPPRESSED_OFM_ONBOARDING_IDS } from './ofm-popup-guard.ts'
 
 /** One OPL settings order; section ids keep official navigation and deep links intact. */
@@ -296,7 +296,7 @@ export function installSettingsSectionTitleNormalization(ctx: Context): () => vo
   }
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'settings.oplNavigation': keyof typeof SETTINGS_ORDER
   }

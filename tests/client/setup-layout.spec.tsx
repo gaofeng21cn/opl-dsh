@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { afterAll, afterEach, expect, it, vi } from 'vitest'
 import { zh } from '../../src/gateway/client/locales.ts'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   Modal: ({
     open,
     title,

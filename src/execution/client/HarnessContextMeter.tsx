@@ -1,7 +1,7 @@
 /** Feed the official composer meter from the selected CLI's context observation. */
 import { createElement, useEffect, useMemo, useState, type ComponentType } from 'react'
 import type { ComposerBarProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { MaybeSnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
 import type { SessionSnapshot, UseProjection } from '@deepseek-ai/dsh-api-session-controller/client'
 import { officialHarnessFor } from '../contracts/official-harnesses.ts'

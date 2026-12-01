@@ -183,7 +183,12 @@ await writeFile(
       dsh: {
         bundle: { patch: './cordis.patch.yml' },
         client: {
-          inject: ['@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-settings'],
+          inject: [
+            '@deepseek-ai/dsh-client-locale',
+            '@deepseek-ai/dsh-client-ui-settings',
+            '@deepseek-ai/dsh-client-ui-session',
+            '@deepseek-ai/dsh-client-ui-session-status',
+          ],
           platform: 'web',
         },
       },

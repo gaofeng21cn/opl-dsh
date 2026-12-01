@@ -1,6 +1,6 @@
 /** Composer edit cancellation and the shared history subscription. */
 import { useEffect, useSyncExternalStore } from 'react'
-import { IconCloseOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconCloseOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { messageEditCopy, type MessageEditSession } from './message-edit-session.ts'
 import css from './MessageEditControl.module.css'
 

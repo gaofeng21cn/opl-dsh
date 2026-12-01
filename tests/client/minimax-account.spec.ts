@@ -27,7 +27,7 @@ import type { ExecutionCall } from '../../src/shared/client/remote-call.ts'
 import type { MiniMaxAccountStatus } from '../../src/execution/contracts/minimax-account.ts'
 import { minimaxAccountZh } from '../../src/execution/client/minimax-account-locales.ts'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   Button: ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) =>
     React.createElement('button', { type: 'button', ...props }, children),
 }))

@@ -166,7 +166,7 @@ export const defaultCollaborationT: CollaborationT = (key, params) => {
   )
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'settings.oplCollaboration': CollaborationLocaleKey
   }

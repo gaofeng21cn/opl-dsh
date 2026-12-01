@@ -3,14 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 import { HarnessToolRow } from '../../src/execution/client/HarnessToolRow.tsx'
-import { TerminalBlock } from '@deepseek-ai/dsh-client-ui-primitives'
+import { TerminalBlock } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   harnessToolOutput,
   harnessToolDiffs,
   harnessToolExitCode,
 } from '../../src/execution/contracts/tool-display.ts'
 // Test the OPL props and disclosure composition; official atoms run in desktop qualification.
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   StateDot: () => null,
   DisclosureRow: ({ title, open, children }: any) =>
     React.createElement('div', {}, title, open ? children : null),

@@ -12,7 +12,7 @@ import {
   MenuGroup,
   MenuSurface,
   StateDot,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ExecutionCatalog, CombinationDefinition } from '../contracts/catalog.ts'
 import type { HarnessCatalog } from '../contracts/sessions.ts'
 import type { HarnessInstallation, HarnessReasoningPreflight } from '../../contracts/types.ts'

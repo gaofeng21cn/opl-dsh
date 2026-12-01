@@ -4,8 +4,8 @@ import {
   IconSettingsOutlineMedium,
   IconUserOutlineMedium,
   Menu,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { GatewayAccountStatus } from '../../gateway/contracts/account.ts'
 import { subscribeAccountChanges } from '../../gateway/client/account-changes.ts'
 import css from './AccountLauncher.module.css'

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ExecutionCall } from '../../shared/client/remote-call.ts'
 import type { EngineUpdateState } from '../contracts/engine-updates.ts'
 import css from '../../shared/client/SettingsSection.module.css'

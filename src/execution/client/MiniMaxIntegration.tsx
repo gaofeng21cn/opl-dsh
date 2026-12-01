@@ -1,6 +1,6 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { FeatureSwitch } from '../../shared/client/FeaturePreferences.tsx'
 import type { ExecutionCall } from '../../shared/client/remote-call.ts'
 import { MiniMaxAccountSection } from './MiniMaxAccountSection.tsx'

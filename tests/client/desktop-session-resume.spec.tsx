@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import type { ExecutionCall } from '../../src/shared/client/remote-call.ts'
 import type { HarnessInstallation } from '../../src/contracts/types.ts'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   Button: ({
     children,
     type = 'button',

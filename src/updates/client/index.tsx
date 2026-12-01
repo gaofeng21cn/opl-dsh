@@ -1,6 +1,6 @@
 /** Top-level Updates settings page and inline sidebar indicator over one Host update projection. */
 import { useSyncExternalStore } from 'react'
-import { IconDownloadOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconDownloadOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'

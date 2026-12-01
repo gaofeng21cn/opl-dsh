@@ -1,5 +1,5 @@
 import { Context, Service } from '@deepseek-ai/cordis'
-import { resolveSlotLabel, SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { resolveSlotLabel, SlotCore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   installSettingsSectionTitleNormalization,

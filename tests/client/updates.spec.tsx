@@ -21,7 +21,7 @@ import { UpdateNotice } from '../../src/updates/client/UpdateNotice.tsx'
 import { en, zh, UPDATE_NAMESPACE } from '../../src/updates/client/locales.ts'
 import * as updates from '../../src/updates/client/index.tsx'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   IconChevronDownOutlineRegular: () => null,
   IconDownloadOutlineRegular: () => null,
   Menu: ({

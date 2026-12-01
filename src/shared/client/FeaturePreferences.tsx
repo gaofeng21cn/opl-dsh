@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { StatisticsSettings } from '../../conversation-stats/client/PreferenceRow.tsx'
 import { StatisticsPreferenceRow } from '../../conversation-stats/client/PreferenceRow.tsx'
 import css from './SettingsSection.module.css'
@@ -177,7 +177,7 @@ export function PermissionMemoryPreference({
   )
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'settings.oplSuiteFeatures': SuiteFeatureLocaleKey
   }

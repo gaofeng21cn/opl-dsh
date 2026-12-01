@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { zh } from '../../src/gateway/client/locales.ts'
 import type { GatewayRememberedLogin } from '../../src/gateway/contracts/account.ts'
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   Button: ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) =>
     React.createElement('button', props, children),
 }))

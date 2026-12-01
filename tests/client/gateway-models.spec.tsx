@@ -5,7 +5,7 @@ import { afterAll, afterEach, expect, it, vi } from 'vitest'
 import type { GatewayModelSettings } from '../../src/gateway/contracts/models.ts'
 import type { GatewayCall } from '../../src/shared/client/remote-call.ts'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   Button: ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) =>
     React.createElement('button', props, children),
 }))

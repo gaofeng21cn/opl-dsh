@@ -10,7 +10,7 @@ import type {
   MessageEditState,
 } from '../../src/execution/contracts/message-edit.ts'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   IconCloseOutlineRegular: () => null,
   Tooltip: ({ children, label }: { children: ReactNode; label: string }) =>
     createElement('span', { title: label }, children),

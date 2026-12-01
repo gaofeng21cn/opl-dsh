@@ -3,8 +3,8 @@ import { act, createElement, type ComponentType, type ReactElement } from 'react
 import { createRoot, type Root } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { afterEach, expect, it, vi } from 'vitest'
-import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ChatNodeViewProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ExecutionCall } from '../../src/shared/client/remote-call.ts'
 import { MessageEditSession } from '../../src/execution/client/message-edit-session.ts'
@@ -19,7 +19,7 @@ import {
   type MessageEditUserRowProps,
 } from '../../src/execution/client/MessageEditUserRow.tsx'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   IconCopyOutlineRegular: () => null,
   IconEditOutlineRegular: () => null,
   Tooltip: vi.fn(({ children }: { children: unknown }) => children),

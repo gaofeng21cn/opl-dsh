@@ -4,7 +4,7 @@ import {
   StateDot,
   TerminalBlock,
   DiffBlock,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import {
   transcriptTool,

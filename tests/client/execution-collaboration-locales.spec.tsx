@@ -19,7 +19,7 @@ import type {
   RoleExecutionCall,
 } from '../../src/shared/client/remote-call.ts'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   Button: ({
     children,
     type = 'button',

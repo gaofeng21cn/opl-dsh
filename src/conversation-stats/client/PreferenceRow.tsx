@@ -1,6 +1,6 @@
 /** Host-backed count selector placed beside the native performance preference. */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import css from './PreferenceRow.module.css'
 import settingsCss from '../../shared/client/SettingsSection.module.css'

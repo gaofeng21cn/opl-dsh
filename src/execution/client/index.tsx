@@ -159,7 +159,7 @@ function sessionChanges(ctx: Context, sessionId: string, listener: () => void): 
   }
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'settings.minimaxAccount': MiniMaxAccountLocaleKey
   }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { displayModelName, displayModelSource, modelRefKey } from '../contracts/catalog.ts'
 import type { ExecutionCatalog } from '../contracts/catalog.ts'
 import css from './RecommendationPicker.module.css'

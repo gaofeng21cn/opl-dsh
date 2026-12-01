@@ -6,7 +6,7 @@ import { PassThrough } from 'node:stream'
 import * as cordis from '@deepseek-ai/cordis'
 import * as gateway from '@deepseek-ai/dsh-api-gateway/client'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {
   SessionControlFrame,
@@ -31,7 +31,7 @@ import {
 } from '../../src/execution/client/MessageEditControl.tsx'
 import type { MessageEditState } from '../../src/execution/contracts/message-edit.ts'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   IconCloseOutlineRegular: () => null,
   IconEditOutlineRegular: () => null,
   Tooltip: ({ children }: { children: ReactNode }) => children,

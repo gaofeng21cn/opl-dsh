@@ -6,7 +6,7 @@ import { isWindowsDesktop } from '../../shared/client/windows-desktop.ts'
 import { installFixedWindowTitle } from './title.ts'
 import { WINDOW_TITLE_NAMESPACE, zh, en, type WindowTitleLocaleKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'settings.oplWindowTitle': WindowTitleLocaleKey
   }

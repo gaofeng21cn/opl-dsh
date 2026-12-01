@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import {
   PERSONA_PREFIX_SECTION,
@@ -44,19 +45,13 @@ export class OfficialCollaborationBridge implements OfficialCollaborationPort {
     const agent = this.agent(sessionId)
     const selection = agent.model.current()
     if (!selection) throw Error('官方成员尚未选择模型')
-    const toolSet = await agent.ctx.tools.resolve({ agent, modelSelection: selection, signal })
-    let assembly
-    try {
-      assembly = await agent.ctx.systemPrompt.assemble({
-        scope: agent,
-        agent,
-        modelSelection: selection,
-        toolSet,
-        signal,
-      })
-    } finally {
-      toolSet.dispose()
-    }
+    const assembly = await agent.ctx.systemPrompt.assemble({
+      scope: agent,
+      agent,
+      modelSelection: selection,
+      toolStep: ToolStep.capture(agent.ctx.tools, agent),
+      signal,
+    })
     const persona = renderPrompt({
       ...assembly,
       sections: assembly.sections.filter((section) =>
@@ -73,58 +68,50 @@ export class OfficialCollaborationBridge implements OfficialCollaborationPort {
   }
 
   async tools(sessionId: string, signal: AbortSignal) {
-    signal = AbortSignal.any([signal, this.lifetime.signal])
+    AbortSignal.any([signal, this.lifetime.signal]).throwIfAborted()
     const agent = this.agent(sessionId)
-    const selection = agent.model.current()
-    if (!selection) throw Error('官方成员尚未选择模型')
-    const admitted = await agent.ctx.tools.resolve({ agent, modelSelection: selection, signal })
-    try {
-      return [...admitted.view(agent).values()]
-        .filter((tool) => names.has(tool.name))
-        .map((tool) => ({
-          name: tool.name,
-          description: tool.description,
-          inputSchema: JSON.parse(JSON.stringify(tool.parameters)) as Record<string, unknown>,
-        }))
-    } finally {
-      admitted.dispose()
-    }
+    if (!agent.model.current()) throw Error('官方成员尚未选择模型')
+    return ToolStep.capture(agent.ctx.tools, agent)
+      .declarations.filter((tool) => names.has(tool.name))
+      .map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        inputSchema: JSON.parse(JSON.stringify(tool.parameters)) as Record<string, unknown>,
+      }))
   }
 
   async call(sessionId: string, name: string, args: unknown, signal: AbortSignal) {
     signal = AbortSignal.any([signal, this.lifetime.signal])
+    signal.throwIfAborted()
     if (!names.has(name)) throw Error('此工具不属于官方协作能力')
     const agent = this.agent(sessionId)
     const selection = agent.model.current()
     if (!selection) throw Error('官方成员尚未选择模型')
-    const admitted = await agent.ctx.tools.resolve({ agent, modelSelection: selection, signal })
-    try {
-      if (!agent.ctx.tools.executable(name, agent, admitted))
-        throw Error('当前官方成员没有可执行的该工具')
-      const batch = await agent.ctx.tools.execute({
-        agent,
-        toolSet: admitted,
-        signal,
-        calls: [
-          {
-            type: 'tool-call',
-            id: `opl-member-${randomUUID()}` as ToolCallId,
-            name,
-            arguments: JSON.stringify(args ?? {}),
-          },
-        ],
-      })
-      const result = batch.results[0]?.result
-      if (!result) throw Error('官方工具没有返回执行结果')
-      return {
-        content: [
-          ...result.content,
-          ...batch.additionalContexts.flatMap((message) => message.content),
-        ],
-        isError: result.isError,
-      }
-    } finally {
-      admitted.dispose()
+    const tools = agent.ctx.tools
+    const step = ToolStep.capture(tools, agent)
+    if (!step.declarations.some((tool) => tool.name === name))
+      throw Error('当前官方成员没有可执行的该工具')
+    const batch = await tools.execute({
+      agent,
+      toolStep: step,
+      signal,
+      calls: [
+        {
+          type: 'tool-call',
+          id: `opl-member-${randomUUID()}` as ToolCallId,
+          name,
+          arguments: JSON.stringify(args ?? {}),
+        },
+      ],
+    })
+    const result = batch.results[0]?.result
+    if (!result) throw Error('官方工具没有返回执行结果')
+    return {
+      content: [
+        ...result.content,
+        ...batch.additionalContexts.flatMap((message) => message.content),
+      ],
+      isError: result.isError,
     }
   }
 }

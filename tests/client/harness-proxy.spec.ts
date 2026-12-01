@@ -23,7 +23,7 @@ import * as React from 'react'
 import type { ReactNode } from 'react'
 import type { ExecutionCall } from '../../src/shared/client/remote-call.ts'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   // The published primitives package is not loadable from this offline install, so the
   // two atoms this section uses are stood in for. Both pass their props straight
   // through, which is what the desktop composition relies on anyway.

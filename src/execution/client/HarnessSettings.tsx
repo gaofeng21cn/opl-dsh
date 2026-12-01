@@ -7,7 +7,7 @@ import {
   IconChevronRightOutlineRegular,
   StateDot,
   type StateDotState,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HarnessInstallation } from '../../contracts/types.ts'
 import { isPrimaryHarness } from '../contracts/harness-groups.ts'
 import css from '../../shared/client/SettingsSection.module.css'

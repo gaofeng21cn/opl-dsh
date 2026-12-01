@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** Third-party first-run onboarding steps suppressed by the OPL suite guard. */
 export const SUPPRESSED_OFM_ONBOARDING_IDS: ReadonlySet<string> = new Set([

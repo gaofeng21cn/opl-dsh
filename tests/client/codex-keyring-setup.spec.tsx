@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { CodexKeyringSetupProps } from '../../src/gateway/client/CodexKeyringSetup.tsx'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({ Button: 'button' }))
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({ Button: 'button' }))
 const { CodexKeyringSetup } = await import('../../src/gateway/client/CodexKeyringSetup.tsx')
 const roots: Root[] = []
 afterEach(async () => {

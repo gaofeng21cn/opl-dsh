@@ -1,8 +1,8 @@
 import { SETTINGS_ORDER } from '../../shared/client/settings-navigation.ts'
 /** Gateway account and model settings mount into one unified OPL Gateway page. */
 import type { Context } from '@deepseek-ai/cordis'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings-models/client'
@@ -13,7 +13,7 @@ import { remoteCall, optionalRemote } from '../../shared/client/remote-call.ts'
 import settingsCss from '../../shared/client/SettingsSection.module.css'
 export type { OplGatewaySectionInjected, OplGatewaySectionProps } from './OplGatewaySection.tsx'
 export type { OplGatewayLocaleKey } from './locales.ts'
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'settings.oplGateway': OplGatewayLocaleKey
   }

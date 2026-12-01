@@ -1,7 +1,7 @@
 /** Dedicated Updates settings page combining OPL DSH updates and external engine updates. */
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Button, Modal, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, Modal, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { OplUpdateRestart } from '../contracts.ts'
 import type { UpdateController } from './controller.ts'
 import { PolicyControls } from './PolicyControls.tsx'
