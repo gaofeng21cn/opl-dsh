@@ -108,7 +108,8 @@ export function parseDomainAgentProjection(
   const projection = object(object(input).app_state?.agent_packages ?? object(input).agent_packages)
   const directory = object(projection.directory)
   const statusIndex = object(projection.status_index)
-  const hasSeparatePackageRead = installedPackages !== undefined
+  const hasVerifiedSkillDirectory =
+    object(installedPackages).codex_skill_directory_supported === true
   const rawPackages =
     installedPackages !== undefined
       ? Array.isArray(installedPackages)
@@ -144,12 +145,12 @@ export function parseDomainAgentProjection(
       operationalReady !== true
     )
       continue
-    const skillsDirectory = hasSeparatePackageRead
+    const skillsDirectory = hasVerifiedSkillDirectory
       ? text(pkg?.codex_skill_directory)
       : legacySkillsDirectory(entry, pkg?.install_path)
     if (!isAbsolute(skillsDirectory)) continue
     if (
-      hasSeparatePackageRead &&
+      hasVerifiedSkillDirectory &&
       (pkg?.enabled !== true ||
         !text(pkg.version) ||
         pkg.version !== entry.installed_version ||
@@ -178,14 +179,15 @@ export function parseDomainAgentProjection(
       try {
         const rawSkills = strings(object(entry.capability_metadata).required_skill_ids)
         const skillIds =
-          hasSeparatePackageRead || rawSkills.length > 0
+          hasVerifiedSkillDirectory || rawSkills.length > 0
             ? rawSkills
             : records(object(pkg?.provides).skills).map((skill) => skill.id ?? skill.name)
         const requiredSkillIds = [
           ...new Set(skillIds.map((item) => validSkillId(item)).filter(Boolean)),
         ] as string[]
         if (!requiredSkillIds.length) continue
-        if (hasSeparatePackageRead && !requiredSkillIds.includes(validSkillId(visibleEntry))) break
+        if (hasVerifiedSkillDirectory && !requiredSkillIds.includes(validSkillId(visibleEntry)))
+          break
         result.push({
           packageId,
           name: localized(entry.display_name_i18n, text(entry.display_name) || packageId),
@@ -305,7 +307,7 @@ async function queryDomainAgentsViaOpld(timeoutMs = 5000): Promise<DomainAgentDe
             include_codex_skill_directory: true,
           }),
         ])
-        finish(parseDomainAgentProjection(appState, (packList as any)?.packages ?? packList))
+        finish(parseDomainAgentProjection(appState, packList))
       } catch {
         finish(null)
       }
