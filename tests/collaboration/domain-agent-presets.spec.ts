@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -635,6 +635,63 @@ describe('DomainAgentPresetService', () => {
     const second = fixture()
     await new DomainAgentPresetService(second.ctx).refresh(async () => [definition])
     expect(second.registered.size).toBe(0)
+  })
+
+  it('resolves the Skill of a real opl.package.v2 manifest from its declared layout', async () => {
+    const install = resolve('tests', 'collaboration', 'fixtures', 'opl-meta-agent')
+    const manifest = JSON.parse(await readFile(join(install, 'opl-package.json'), 'utf8')) as {
+      provides: unknown
+    }
+    const identity = 'opl-meta-agent@opl-meta-agent'
+    const [definition] = parseDomainAgentProjection(
+      v2Projection({
+        package_id: 'oma',
+        dependency_readiness: { status: 'ready', missing_package_ids: [] },
+        installed_carrier_readback: { identity },
+        active_installation_id: `carrier:${identity}`,
+        active_installation_status: 'active',
+        installations: [
+          {
+            installation_id: `carrier:${identity}`,
+            manager: 'codex_plugin_manager',
+            mode: 'installed',
+            location: install,
+            active: true,
+            entrypoint_verified: true,
+          },
+        ],
+        home_shortcuts: [
+          {
+            shortcut_id: 'engineer-agent',
+            default_visible: true,
+            route: {
+              route_kind: 'agent_package_shortcut',
+              executor: 'codex_cli',
+              codex_visible_entry: 'opl-meta-agent',
+            },
+          },
+        ],
+      }),
+      [{ package_id: 'oma', enabled: true, install_path: install, provides: manifest.provides }],
+    )
+    expect(definition).toMatchObject({
+      packageId: 'oma',
+      requiredSkillIds: ['opl-meta-agent'],
+      installRoot: install,
+      skillsDirectory: join(install, 'agent'),
+      skillDirectories: [join(install, 'agent')],
+      skills: [
+        {
+          id: 'opl-meta-agent',
+          kind: 'bundle',
+          instructionFile: join(install, 'agent', 'primary_skill', 'SKILL.md'),
+          root: join(install, 'agent'),
+        },
+      ],
+    })
+    const { ctx, registered } = fixture()
+    await new DomainAgentPresetService(ctx).refresh(async () => [definition!])
+    expect(registered.get('opl-agent-oma')).toBeDefined()
   })
 
   it('requires every declared Skill before registering a multi-Skill Agent', async () => {
