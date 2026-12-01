@@ -7,8 +7,8 @@ import {
   type ServerResponse,
 } from 'node:http'
 import { Agent as HttpsAgent, request as httpsRequest } from 'node:https'
-import type { Transform } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
+import { once } from 'node:events'
+import { Transform } from 'node:stream'
 import {
   createSseEventTransform,
   readBoundedBody,
@@ -114,6 +114,35 @@ interface ForwardedRequest {
   readonly response: ServerResponse
   request?: ClientRequest
   upstream?: IncomingMessage
+}
+
+/** Native Gemini failures bypass dsh-llm and therefore recover inside this relay. */
+const GEMINI_RETRYABLE_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504])
+const GEMINI_MAX_RETRIES = 5
+const GEMINI_RETRY_INITIAL_DELAY_MS = 500
+const GEMINI_RETRY_MAX_DELAY_MS = 10_000
+const GEMINI_RETRY_JITTER_RATIO = 0.1
+
+function retryAfterMs(headers: IncomingMessage['headers']): number | undefined {
+  const value = headers['retry-after']
+  const raw = Array.isArray(value) ? value[0] : value
+  if (!raw) return undefined
+  const seconds = /^\d+(?:\.\d+)?$/u.test(raw) ? Number(raw) * 1000 : Date.parse(raw) - Date.now()
+  return Number.isFinite(seconds) && seconds >= 0
+    ? Math.min(seconds, GEMINI_RETRY_MAX_DELAY_MS)
+    : undefined
+}
+
+function retryDelayMs(retry: number, headers?: IncomingMessage['headers']): number {
+  const providerDelay = headers ? retryAfterMs(headers) : undefined
+  if (providerDelay !== undefined) return providerDelay
+  const base = Math.min(GEMINI_RETRY_INITIAL_DELAY_MS * 2 ** retry, GEMINI_RETRY_MAX_DELAY_MS)
+  const jitter = 1 + (Math.random() * 2 - 1) * GEMINI_RETRY_JITTER_RATIO
+  return Math.round(base * jitter)
+}
+
+async function waitForRetry(delay: number): Promise<void> {
+  await new Promise<void>((resolve) => setTimeout(resolve, delay))
 }
 
 /** A loopback relay whose errors and sockets belong to a single active ACP prompt. */
@@ -280,22 +309,52 @@ export async function startAntigravityGeminiProxy(options: {
             return
           }
           const request = upstream.protocol === 'https:' ? httpsRequest : httpRequest
-          const forward = request(
-            new URL(nativePath + '?alt=sse', upstream),
-            {
-              method: 'POST',
-              agent: upstream.protocol === 'https:' ? httpsAgent : httpAgent,
-              headers: {
-                'x-goog-api-key': options.route.apiKey,
-                'content-type': 'application/json',
-                'content-length': body.length,
-                'accept-encoding': 'identity',
-              },
-            },
-            (response) => {
+          const forward = async () => {
+            for (let retry = 0; ; retry++) {
+              if (closed || active !== scope || failures.has(scope) || res.destroyed) return
+              const response = await new Promise<IncomingMessage | undefined>((resolve) => {
+                let settled = false
+                const next = (value: IncomingMessage | undefined) => {
+                  if (settled) return
+                  settled = true
+                  resolve(value)
+                }
+                const current = request(
+                  new URL(nativePath + '?alt=sse', upstream),
+                  {
+                    method: 'POST',
+                    agent: upstream.protocol === 'https:' ? httpsAgent : httpAgent,
+                    headers: {
+                      'x-goog-api-key': options.route.apiKey,
+                      'content-type': 'application/json',
+                      'content-length': body.length,
+                      'accept-encoding': 'identity',
+                    },
+                  },
+                  next,
+                )
+                item.request = current
+                current.once('error', () => next(undefined))
+                current.end(body)
+              })
+              if (!response) {
+                if (retry < GEMINI_MAX_RETRIES) {
+                  await waitForRetry(retryDelayMs(retry))
+                  continue
+                }
+                report(scope, { kind: 'network' })
+                if (!res.headersSent && !res.destroyed) res.writeHead(502).end()
+                else res.destroy()
+                return
+              }
               item.upstream = response
               const status = response.statusCode ?? 502
               if (status < 200 || status >= 300) {
+                if (GEMINI_RETRYABLE_HTTP_STATUSES.has(status) && retry < GEMINI_MAX_RETRIES) {
+                  response.destroy()
+                  await waitForRetry(retryDelayMs(retry, response.headers))
+                  continue
+                }
                 report(scope, { kind: 'http', httpStatus: status })
                 response.destroy()
                 if (!res.destroyed)
@@ -311,36 +370,62 @@ export async function startAntigravityGeminiProxy(options: {
                   .toLowerCase()
                   .includes('text/event-stream')
               ) {
+                if (retry < GEMINI_MAX_RETRIES) {
+                  response.destroy()
+                  await waitForRetry(retryDelayMs(retry, response.headers))
+                  continue
+                }
                 report(scope, { kind: 'stream' })
                 response.destroy()
                 if (!res.destroyed) res.writeHead(502).end()
                 return
               }
-              res.writeHead(status, {
-                'content-type': 'text/event-stream; charset=utf-8',
-                'cache-control': 'no-store',
-              })
               const normalize = normalizeGeminiSse((payload) => {
                 if (closed || active !== scope || failures.has(scope)) return
                 const usage = object(payload).usageMetadata
                 if (usage !== undefined) options.onUsageMetadata?.(scope, usage)
               })
-              void pipeline(response, normalize, res).catch((error: unknown) => {
+              let headersSent = false
+              const onResponseError = (error: Error) => normalize.destroy(error)
+              response.once('error', onResponseError)
+              const output = response.pipe(normalize)
+              try {
+                for await (const chunk of output as AsyncIterable<Buffer | string>) {
+                  if (!headersSent) {
+                    res.writeHead(status, {
+                      'content-type': 'text/event-stream; charset=utf-8',
+                      'cache-control': 'no-store',
+                    })
+                    headersSent = true
+                  }
+                  if (!res.write(chunk) && !res.destroyed) await once(res, 'drain')
+                }
+                if (!headersSent) throw new GeminiStreamError()
+                if (!res.destroyed) res.end()
+                return
+              } catch (error) {
+                response.destroy()
+                normalize.destroy()
+                if (!headersSent && retry < GEMINI_MAX_RETRIES) {
+                  await waitForRetry(retryDelayMs(retry, response.headers))
+                  continue
+                }
                 report(
                   scope,
                   error instanceof GeminiStreamError ? error.failure : { kind: 'network' },
                 )
                 res.destroy()
-              })
-            },
-          )
-          item.request = forward
-          forward.once('error', () => {
+                return
+              } finally {
+                response.removeListener('error', onResponseError)
+              }
+            }
+          }
+          void forward().catch(() => {
             report(scope, { kind: 'network' })
             if (!res.headersSent && !res.destroyed) res.writeHead(502).end()
             else res.destroy()
           })
-          forward.end(body)
         })().catch(() => {
           report(scope, { kind: 'network' })
           res.destroy()

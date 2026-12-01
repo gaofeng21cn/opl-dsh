@@ -153,7 +153,7 @@ describe('Antigravity selected-model Gemini relay', () => {
     }
   })
 
-  it.each([401, 403, 404, 429, 500, 503])(
+  it.each([401, 403, 404])(
     'reports HTTP %i from headers before a stalled error body',
     async (status) => {
       let report!: (failure: GeminiProxyFailure) => void
@@ -187,6 +187,76 @@ describe('Antigravity selected-model Gemini relay', () => {
       }
     },
   )
+
+  it('waits and retries a transient Gateway failure before exposing it to Antigravity', async () => {
+    let requests = 0
+    const server = createServer((req, res) => {
+      req.resume()
+      requests += 1
+      if (requests === 1) {
+        res.writeHead(502, { 'content-type': 'application/json' }).end('{"error":"busy"}')
+        return
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream' }).end(frame(complete))
+    })
+    const origin = await listen(server)
+    const failures: GeminiProxyFailure[] = []
+    const relay = await startAntigravityGeminiProxy({
+      route: { baseURL: origin, model, apiKey: 'owned', protocol: 'gemini-native' },
+      env: {},
+      onFailure: (_, failure) => failures.push(failure),
+    })
+    try {
+      relay.beginPrompt()
+      const response = await fetch(relay.baseURL + requestPath(), {
+        method: 'POST',
+        headers: { 'x-goog-api-key': relay.key },
+        body: '{}',
+      })
+      expect(response.status).toBe(200)
+      expect(await response.text()).toBe(frame(complete))
+      expect(requests).toBe(2)
+      expect(failures).toEqual([])
+    } finally {
+      await relay.close()
+      await close(server)
+    }
+  })
+
+  it('retries a stream that disconnects before producing a candidate', async () => {
+    let requests = 0
+    const server = createServer((req, res) => {
+      req.resume()
+      requests += 1
+      if (requests === 1) {
+        res.writeHead(200, { 'content-type': 'text/event-stream' }).end(': disconnected\n\n')
+        return
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream' }).end(frame(complete))
+    })
+    const origin = await listen(server)
+    const failures: GeminiProxyFailure[] = []
+    const relay = await startAntigravityGeminiProxy({
+      route: { baseURL: origin, model, apiKey: 'owned', protocol: 'gemini-native' },
+      env: {},
+      onFailure: (_, failure) => failures.push(failure),
+    })
+    try {
+      relay.beginPrompt()
+      const response = await fetch(relay.baseURL + requestPath(), {
+        method: 'POST',
+        headers: { 'x-goog-api-key': relay.key },
+        body: '{}',
+      })
+      expect(response.status).toBe(200)
+      expect(await response.text()).toBe(frame(complete))
+      expect(requests).toBe(2)
+      expect(failures).toEqual([])
+    } finally {
+      await relay.close()
+      await close(server)
+    }
+  })
 
   it('does not forward when the official hook did not prove this invocation ready', async () => {
     let requests = 0

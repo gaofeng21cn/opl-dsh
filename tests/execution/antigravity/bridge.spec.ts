@@ -212,30 +212,28 @@ it('keeps real credentials outside the CLI, filters load replay, and normalizes 
   expect(f.stats().disposed).toBe(true)
 }, 15_000)
 
-it.each([
-  [429, 'HARNESS_PROVIDER_RATE_LIMIT'],
-  [502, 'HARNESS_GATEWAY_GEMINI_UPSTREAM'],
-])(
-  'stops on upstream HTTP %i without forwarding provider text or CLI retries',
-  async (status, code) => {
+it.each([[429], [502]])(
+  'waits and retries transient upstream HTTP %i before completing the CLI turn',
+  async (status) => {
     let requests = 0
     const server = createServer((req, res) => {
       requests++
       req.resume()
-      res.writeHead(status, { 'content-type': 'application/json' })
-      res.flushHeaders()
-      res.write('{"error":"source-secret')
+      if (requests === 1) {
+        res.writeHead(status, { 'content-type': 'application/json' })
+        res.end('{"error":"source-secret"}')
+        return
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream' }).end(success)
     })
     const f = await start(server)
     try {
       await session(f)
       const result = await f.request('session/prompt', prompt('http-error'))
-      expect(result.error.code).toBe(code)
-      expect(result.error.data.httpStatus).toBe(status)
-      expect(result.error.data.oplTurnSettled).toBe(true)
-      if (status === 502) expect(result.error.data).toMatchObject({ errorName: 'APIError' })
+      expect(result.error).toBeUndefined()
+      expect(result.result.stopReason).toBe('end_turn')
       expect(JSON.stringify(f.messages)).not.toContain('source-secret')
-      expect(requests).toBe(1)
+      expect(requests).toBe(2)
     } finally {
       await f.close()
     }
