@@ -271,7 +271,7 @@ describe('historical session admission', { timeout: 15_000 }, () => {
     expect(await readFile(join(root, 'calls.txt'), 'utf8')).toBe('authorized-once\n')
   })
 
-  it('does not import a retired full-access history into an official conversation', async () => {
+  it('imports a retired full-access history for read-only display while still blocking execution', async () => {
     const { service, root, options, ctx } = await setup()
     await service.dispose()
     const store = new HarnessSessionStore(options.home)
@@ -293,18 +293,22 @@ describe('historical session admission', { timeout: 15_000 }, () => {
 
     Object.assign(ctx, { logger: { warn: vi.fn() } })
     const conversations = new NativeHarnessConversations(ctx)
-    const ensure = vi.spyOn(conversations, 'ensure')
+    const ensure = vi.spyOn(conversations, 'ensure').mockImplementation(async (item, persist) => {
+      item.nativeSessionId ??= `session-${item.id}`
+      await persist()
+    })
     const restored = new HarnessService(ctx, options, conversations)
     cleanups.push(() => restored.dispose())
     await restored.ready
 
-    expect(ensure).not.toHaveBeenCalled()
+    expect(ensure).toHaveBeenCalledTimes(1)
     expect(await restored.snapshot({ sessionId: record.id })).toMatchObject(record)
     await expect(
-      restored.prompt({ sessionId: record.id, text: 'must-not-import', operationId: 'retired' }),
-    ).rejects.toThrow('尚未安装对应 Harness 适配器')
-    expect(ensure).not.toHaveBeenCalled()
-    expect(await store.load()).toEqual([record])
+      restored.prompt({ sessionId: record.id, text: 'must-not-run', operationId: 'retired' }),
+    ).rejects.toThrow('此组合没有兼容的 Harness 适配器')
+    const loaded = await store.load()
+    expect(loaded).toHaveLength(1)
+    expect(loaded[0]?.nativeSessionId).toBeTruthy()
   })
 })
 

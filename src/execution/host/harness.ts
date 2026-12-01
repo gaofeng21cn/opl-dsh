@@ -824,35 +824,12 @@ export class HarnessService {
       this.ctx.agents.get(asSessionId<SessionId>(record.nativeSessionId))?.status === 'running'
     )
       return
-    if (!record.nativeSessionId) await this.assertConversationAdmission(record)
     await this.conversations.ensure(record, () => this.save(record))
     // The conversation owner seeds model/selection on creation. Replaying the
     // picker RPC here would overwrite user choices and save each historical
     // model as the deployment default during restart.
     if (this.selections[record.nativeSessionId!] === undefined)
       await this.bindSelection(record.nativeSessionId!, record.combination)
-  }
-
-  /**
-   * Historical records remain readable after an engine is retired, but importing one into the
-   * official Session store is an execution admission. Resolve the current adapter and permission
-   * capability before NativeHarnessConversations creates that Session.
-   */
-  private async assertConversationAdmission(record: HarnessSession): Promise<void> {
-    const catalog = await this.catalogStore.get()
-    this.knownHarnesses = catalog.harnesses
-    const harness = catalog.harnesses.find((item) => item.id === record.harnessRef)
-    const adapter = harness
-      ? adapterFor(harness.id, record.modelRef, this.modelSources, catalog.harnesses)
-      : undefined
-    if (!harness || !adapter) throw Error('该组合已保存，但尚未安装对应 Harness 适配器')
-    if (
-      record.sandbox === 'full-access' &&
-      !harnessAllowsFullAccess(record.harnessRef, catalog.harnesses, adapter)
-    )
-      throw new HarnessConfigurationError(
-        `Harness ${record.harnessRef} 没有经过验证的官方 full-access 路径，已拒绝启动该受限任务；不会自动降级为工作区权限。`,
-      )
   }
   private isAutoReviewOrigin(origin: HarnessOrigin): boolean {
     if (origin.kind !== 'dsh') return false
@@ -1955,7 +1932,7 @@ export class HarnessService {
       return connection
     })
   }
-  private async openConnection(record: HarnessSession, provisional = false) {
+  private async assertRunnableConfiguration(record: HarnessSession) {
     this.assertMiniMaxCodeRouteEnabled(record)
     const currentCatalog = await this.catalogStore.get()
     this.knownHarnesses = currentCatalog.harnesses
@@ -1974,6 +1951,11 @@ export class HarnessService {
       throw new HarnessConfigurationError(
         `Harness ${record.harnessRef} 没有经过验证的官方 full-access 路径，已拒绝启动该受限任务；不会自动降级为工作区权限。`,
       )
+    return { currentCatalog, chosenHarness, adapter }
+  }
+  private async openConnection(record: HarnessSession, provisional = false) {
+    const { currentCatalog, chosenHarness, adapter } =
+      await this.assertRunnableConfiguration(record)
     const launchSettings = hash([
       chosenHarness?.command,
       chosenHarness?.prefix,
@@ -2525,6 +2507,7 @@ export class HarnessService {
       if (group && !gatewayGroupEnabled(this.ctx, group.id))
         throw Error('此分组已停用，请在账号页激活')
     }
+    await this.assertRunnableConfiguration(record)
     await this.ensureConversation(record)
     await this.finalizing.get(record.id)
     await this.connect(record)
