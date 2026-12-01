@@ -136,6 +136,26 @@ export function resolveDomainAgentSkills(
 const skillRootsOf = (agent: DomainAgentDefinition): string[] =>
   agent.skillDirectories.length > 0 ? agent.skillDirectories : [agent.skillsDirectory]
 
+const hasOwn = (value: object, key: string): boolean =>
+  Object.prototype.hasOwnProperty.call(value, key)
+
+/**
+ * A present `dependency_readiness` field is authoritative and must be a clean
+ * object. Absence keeps the v1 projection compatible; empty, null, or malformed
+ * values fail closed.
+ */
+function dependencyReady(entry: Record<string, unknown>): boolean {
+  if (!hasOwn(entry, 'dependency_readiness')) return true
+  const value = entry.dependency_readiness
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const row = value as Record<string, unknown>
+  return (
+    text(row.status) === 'ready' &&
+    Array.isArray(row.missing_package_ids) &&
+    row.missing_package_ids.length === 0
+  )
+}
+
 /** Read only launch-ready, explicitly visible standard Agents from the canonical App projection. */
 export function parseDomainAgentProjection(
   input: unknown,
@@ -174,8 +194,6 @@ export function parseDomainAgentProjection(
     const operationalReady =
       readiness.operational_ready ?? status.operational_ready ?? statusReadiness.operational_ready
     const codexVisible = entry.codex_visible ?? status.codex_visible
-    const dependency = object(entry.dependency_readiness)
-    const dependencyStatus = text(dependency.status)
     if (
       entry.installed !== true ||
       entry.activated !== true ||
@@ -183,8 +201,7 @@ export function parseDomainAgentProjection(
       (status.launch_state !== undefined && text(status.launch_state) !== 'ready') ||
       launchAllowed !== true ||
       operationalReady !== true ||
-      (dependencyStatus.length > 0 && dependencyStatus !== 'ready') ||
-      strings(dependency.missing_package_ids).length > 0
+      !dependencyReady(entry)
     )
       continue
     const configuredCarrier = object(entry.configured_carrier)
@@ -543,13 +560,19 @@ const REFRESH_INTERVAL_MS = 60_000
 
 /** Return why the Agent's declared Skills cannot be exposed, or `null` when every one is readable. */
 async function unreadableSkill(agent: DomainAgentDefinition): Promise<string | null> {
+  const installRoot = await realpath(agent.installRoot).catch(() => undefined)
+  if (!installRoot) return `Package 安装目录不可读: ${agent.installRoot}`
   for (const root of skillRootsOf(agent)) {
     if (!(await stat(root).catch(() => undefined))?.isDirectory())
       return `Skill 根目录不可读: ${root}`
+    // The official provider scans the root path as given, so the root itself
+    // must resolve inside the real install root; a symlinked root could
+    // otherwise expose an unrelated directory.
+    const resolvedRoot = await realpath(root).catch(() => undefined)
+    if (!resolvedRoot || (resolvedRoot !== installRoot && !inside(installRoot, resolvedRoot)))
+      return `Skill 根目录越界: ${root}`
   }
   if (agent.skills.length === 0) return null
-  const installRoot = await realpath(agent.installRoot).catch(() => undefined)
-  if (!installRoot) return `Package 安装目录不可读: ${agent.installRoot}`
   for (const skill of agent.skills) {
     if (!(await stat(skill.instructionFile).catch(() => undefined))?.isFile())
       return `Skill 文件不可读: ${skill.id}`

@@ -316,17 +316,23 @@ describe('OPL domain Agent projection', () => {
     expect(parseDomainAgentProjection(nestedStatus)).toHaveLength(1)
   })
 
-  it('excludes Agents whose dependency readiness is not clean', () => {
-    expect(
-      parseDomainAgentProjection(
-        projection({ dependency_readiness: { status: 'missing', missing_package_ids: ['dep'] } }),
-      ),
-    ).toEqual([])
-    expect(
-      parseDomainAgentProjection(
-        projection({ dependency_readiness: { status: 'ready', missing_package_ids: ['dep'] } }),
-      ),
-    ).toEqual([])
+  it.each([
+    ['missing dependencies', { status: 'missing', missing_package_ids: ['dep'] }],
+    ['ready status with a missing id', { status: 'ready', missing_package_ids: ['dep'] }],
+    ['an empty object', {}],
+    ['null', null],
+    ['a string', 'ready'],
+    ['an array', []],
+    ['no status', { missing_package_ids: [] }],
+    ['no missing list', { status: 'ready' }],
+    ['a non-array missing list', { status: 'ready', missing_package_ids: 'none' }],
+    ['undefined', undefined],
+  ])('excludes an Agent whose dependency_readiness is %s', (_label, value) => {
+    expect(parseDomainAgentProjection(projection({ dependency_readiness: value }))).toEqual([])
+  })
+
+  it('keeps v1 compatibility when dependency_readiness is absent', () => {
+    expect(parseDomainAgentProjection(projection())).toHaveLength(1)
     expect(
       parseDomainAgentProjection(
         projection({ dependency_readiness: { status: 'ready', missing_package_ids: [] } }),
@@ -666,6 +672,46 @@ describe('DomainAgentPresetService', () => {
     await mkdir(join(install, 'skills'), { recursive: true })
     await symlink(join(outside, 'med-autoscience'), join(install, 'skills', 'med-autoscience'))
     const definition = v2Agent(install, './skills/med-autoscience')
+    const { ctx, registered } = fixture()
+    await new DomainAgentPresetService(ctx).refresh(async () => [definition])
+    expect(registered.size).toBe(0)
+  })
+
+  it('rejects a symlinked scan root outside the install root even when the Skill file links back', async () => {
+    const install = await v2Install()
+    const outside = await v2Install()
+    await writeSkill(join(install, 'real'))
+    await writeSkill(join(outside, 'evil'))
+    await symlink(outside, join(install, 'skills'))
+    await mkdir(join(outside, 'med-autoscience'), { recursive: true })
+    await symlink(skillFile(join(install, 'real')), skillFile(join(outside, 'med-autoscience')))
+    const definition = v2Agent(install, './skills/med-autoscience')
+    const { ctx, registered } = fixture()
+    await new DomainAgentPresetService(ctx).refresh(async () => [definition])
+    expect(registered.size).toBe(0)
+  })
+
+  it('allows a symlinked scan root that resolves inside the install root', async () => {
+    const install = await v2Install()
+    await writeSkill(join(install, 'real-skills', 'med-autoscience'))
+    await symlink(join(install, 'real-skills'), join(install, 'skills'))
+    const definition = v2Agent(install, './skills/med-autoscience')
+    const { ctx, registered } = fixture()
+    await new DomainAgentPresetService(ctx).refresh(async () => [definition])
+    expect(registered.get('opl-agent-mas')).toBeDefined()
+  })
+
+  it('rejects a v1 skills root that is a symlink outside the carrier root', async () => {
+    const install = await v2Install()
+    const outside = await v2Install()
+    await writeSkill(join(outside, 'med-autoscience'))
+    await symlink(outside, join(install, 'skills'))
+    const definition: DomainAgentDefinition = {
+      ...(await agent()),
+      installRoot: install,
+      skillsDirectory: join(install, 'skills'),
+      skillDirectories: [join(install, 'skills')],
+    }
     const { ctx, registered } = fixture()
     await new DomainAgentPresetService(ctx).refresh(async () => [definition])
     expect(registered.size).toBe(0)
