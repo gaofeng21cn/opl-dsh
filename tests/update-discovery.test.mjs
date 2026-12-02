@@ -391,6 +391,22 @@ test('rate-limited API falls back to tag-pinned public release digests without c
   }
   publicRemote(t, fixture({ version: current.suiteVersion }))
   assert.deepEqual(await checkRelease(current), { release: null, metadata: null })
+
+  // GitHub release pages for signed tags/commits also render a Verified signature <relative-time>.
+  const signed = fixture()
+  publicRemote(t, signed, {
+    status: 403,
+    page: `
+      <div>released this <relative-time class="no-wrap" prefix="" datetime="${signed.release.published_at}">02 Dec</relative-time></div>
+      <div>Verified <relative-time datetime="2026-12-02 01:49:25 UTC" threshold="PT0S"></relative-time></div>
+      <p>官方 DeepSeek Harness：<code>1</code></p>
+      <p>支持签名发布页时间戳解析。</p>
+    `,
+  })
+  const signedResult = await checkRelease(current)
+  assert.equal(signedResult.release.version, '0.2.56')
+  assert.equal(signedResult.release.publishedAt, signed.release.published_at)
+  assert.equal(signedResult.release.summary, '支持签名发布页时间戳解析。')
 })
 
 test('ordinary forbidden API responses do not trigger public fallback', async (t) => {
@@ -408,6 +424,11 @@ test('public fallback refuses foreign tags, prereleases, ambiguous metadata and 
     { location: value.release.html_url + '-rc.1' },
     { page: '<relative-time datetime="bad"></relative-time>' },
     { page: '<relative-time datetime="2026-11-07T00:00:00Z"></relative-time>'.repeat(2) },
+    {
+      page: 'released this <relative-time datetime="2026-11-07T00:00:00Z"></relative-time>'.repeat(
+        2,
+      ),
+    },
     { assets: assetHtml + assetHtml },
     { assets: assetHtml.replace('sha256:', 'sha512:') },
     { assets: assetHtml.replace('/opl-dsh-v0.2.56/', '/opl-dsh-v0.2.57/') },
