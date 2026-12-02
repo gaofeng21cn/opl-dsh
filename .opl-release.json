@@ -3,15 +3,14 @@
   "subject_id": "opl-dsh",
   "kind": "product",
   "repository": "gaofeng21cn/opl-dsh",
-  "schedule": "owner_schedule",
-  "trigger": "owner_schedule",
+  "schedule": "manual",
+  "trigger": "manual",
   "tag_prefix": "opl-dsh-v",
   "lanes": [
     {
       "lane": "stable",
       "workflow": "stable-release.yml",
       "primary": true,
-      "daily_dispatch": true,
       "channel": {
         "kind": "github_release"
       }

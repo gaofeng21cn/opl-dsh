@@ -1,5 +1,7 @@
 # OPL DSH 开发约定
 
+> **冻结状态基线（2026-12-02）**：本仓库已于 [`v0.2.97`](https://github.com/gaofeng21cn/opl-dsh/releases/tag/opl-dsh-v0.2.97)（tag `opl-dsh-v0.2.97`）标注为**冻结参考基线**，对外推荐迁移至 [CrommaCode](https://github.com/CrommaAI/crommacode)（[官网](https://cromma.ai/code)）；仓库保持公开且不归档，已暂停自动发版与常规功能演进，仅在用户明确要求时进行维护或解冻。
+
 本仓库是官方 DSH 桌面增强套件。只维护 OPL 插件、配置、协作 Skill 和一键安装器。开发依赖固定用于复现；用户安装通过官方桌面更新清单选取最新版本，Harness 核心复用官方包，不修改应用资源，不引入另一套 Agent 循环，不恢复旧 fork 的桌面壳或会话格式补丁。
 
 - 只向 `gaofeng21cn/opl-dsh` 写入，不向 DeepSeek 上游提交。
