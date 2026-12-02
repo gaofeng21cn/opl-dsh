@@ -335,10 +335,7 @@ export function domainAgentPresetId(packageId: string): string {
 
 /** Build an official preset while leaving Package execution and quality authority with their owners. */
 export function domainAgentPresetDefinition(agent: DomainAgentDefinition): PresetDefinition {
-  const target = agent.visibleEntry.split(':').at(-1)
-  const skills = agent.requiredSkillIds.includes(target ?? '')
-    ? agent.requiredSkillIds
-    : [...new Set([...agent.requiredSkillIds, agent.visibleEntry])]
+  const skills = [...new Set([...agent.requiredSkillIds, agent.visibleEntry].map(validSkillId))]
   const prefix = [
     `You are ${agent.name}, an OPL standard Agent (package ${agent.packageId}).`,
     agent.description,
@@ -413,7 +410,7 @@ export function domainAgentPresetDefinition(agent: DomainAgentDefinition): Prese
         config: { fetch: true, searchTimeoutMs: 60000 },
       },
       { id: 'present', name: '@deepseek-ai/dsh-tool-present' },
-      { id: 'tool-office', name: '@deepseek-ai/dsh-tool-office' },
+      { id: 'tool-document', name: '@deepseek-ai/dsh-tool-document' },
       {
         id: 'compaction',
         name: 'cordis:group',

@@ -321,9 +321,36 @@ describe('OPL domain Agent projection', () => {
     expect(JSON.stringify(persona)).not.toContain('{{')
   })
 
+  it('loads unqualified Skill IDs and preserves the qualified Codex entry', () => {
+    const { plugins } = domainAgentPresetDefinition({
+      packageId: 'rca',
+      name: 'RedCube AI',
+      description: '',
+      shortcutId: 'slides',
+      visibleEntry: 'redcube-ai:redcube-ai',
+      requiredSkillIds: ['helper:helper', 'helper'],
+      skillsDirectory,
+    })
+    const persona = plugins.find((row) => row.id === 'persona')
+    expect(persona?.config).toEqual({
+      prefix: expect.stringContaining(
+        '\n\nBefore doing domain work, load every required Skill with the official skill tool: helper, redcube-ai.\n\n',
+      ),
+    })
+    expect(persona?.config).toEqual({
+      prefix: expect.stringContaining('and Codex entry redcube-ai:redcube-ai.'),
+    })
+  })
+
   it('composes official session tools without mounting profile management', () => {
     const [agent] = parseDomainAgentProjection(projection())
     const { plugins } = domainAgentPresetDefinition(agent!)
+    expect(plugins).toContainEqual({ id: 'tool-document', name: '@deepseek-ai/dsh-tool-document' })
+    expect(
+      plugins.some(
+        (plugin) => plugin.id === 'tool-office' || plugin.name === '@deepseek-ai/dsh-tool-office',
+      ),
+    ).toBe(false)
     expect(plugins).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: 'command-goal', name: '@deepseek-ai/dsh-command-goal' }),
