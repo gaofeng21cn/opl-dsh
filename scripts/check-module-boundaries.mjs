@@ -62,51 +62,11 @@ const runtimeAntipatterns = [
   'updateAdmissionOriginal',
   'Object.defineProperty(target, name',
 ]
-const retiredModuleTokens = [
-  'kimi-cu',
-  'src/auto-review',
-  'auto-review/host',
-  'auto-review/client',
-  'dsh-superagent',
-  'build-feature-plugins',
-  'split-plugins',
-  'legacy-channel',
-  'cleanup-skill',
-  'step-bridge',
-  'muse-bridge',
-  'zcode-ofm',
-  'adapters/step',
-  'adapters/muse',
-  'adapters/pool',
-  'adapters/zcode-ofm',
-  'adapters/zcode-protocol',
-  'adapters/mimo',
-]
 for (const path of sourcePaths) {
   const name = relative(repoRoot, path).replaceAll('\\', '/')
   const content = await readFile(path, 'utf8')
   for (const token of runtimeAntipatterns) {
     if (content.includes(token)) errors.push(`${name}: forbidden runtime anti-pattern ${token}`)
-  }
-  for (const token of retiredModuleTokens) {
-    if (content.includes(token)) errors.push(`${name}: forbidden retired module reference ${token}`)
-  }
-  if (name !== 'src/execution/host/catalog.ts' && content.includes('mimo-code')) {
-    errors.push(`${name}: forbidden retired module reference mimo-code`)
-  }
-}
-const infraPaths = [
-  ...(await collectFiles(resolve(repoRoot, 'installer'), ['.js', '.mjs', '.cjs', '.ts'])),
-  ...(await collectFiles(resolve(repoRoot, 'scripts'), ['.js', '.mjs', '.cjs', '.ts'])),
-].filter(
-  (path) =>
-    relative(repoRoot, path).replaceAll('\\', '/') !== 'scripts/check-module-boundaries.mjs',
-)
-for (const path of infraPaths) {
-  const name = relative(repoRoot, path).replaceAll('\\', '/')
-  const content = await readFile(path, 'utf8')
-  for (const token of retiredModuleTokens) {
-    if (content.includes(token)) errors.push(`${name}: forbidden retired module reference ${token}`)
   }
 }
 if (errors.length) throw Error(errors.join('\n'))

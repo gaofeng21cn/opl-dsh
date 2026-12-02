@@ -4,10 +4,10 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { validateReleaseManifest } from '../installer/release-manifest.mjs'
 
 const repository = 'gaofeng21cn/opl-dsh'
 const archiveName = 'OPL-DSH-Enhancements.zip'
+const manifestName = 'release-manifest.json'
 const caskPath = 'Casks/opl-dsh.rb'
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const versionLine = /^  version "(\d+\.\d+\.\d+)"$/m
@@ -23,51 +23,22 @@ export async function readPublicCaskRelease(release, directory, expectedTag) {
   )
     throw Error('Cask sync requires the canonical public Latest release')
   const version = tag.slice('opl-dsh-v'.length)
-  const files = [
-    archiveName,
-    'OPL-DSH-Installer-mac-arm64.dmg',
-    'OPL-DSH-Installer-windows-x64.exe',
-    'release-manifest.json',
-    'official-qualification-' + version + '.json',
-  ]
   const assets = new Map(release.assets.map((asset) => [asset.name, asset]))
-  if (release.assets.length !== files.length + 1)
-    throw Error('Public release asset count differs from the stable release contract')
-  const read = async (name) => {
-    const bytes = await readFile(join(directory, name))
-    const asset = assets.get(name)
-    if (!bytes.length || asset?.size !== bytes.length || asset.digest !== 'sha256:' + digest(bytes))
-      throw Error('Public release asset digest differs: ' + name)
-    return bytes
-  }
-  const checksumLines = (await read('SHA256SUMS')).toString('utf8').trim().split('\n')
-  const bytes = await Promise.all(files.map(read))
+  const bytes = await readFile(join(directory, archiveName))
+  const asset = assets.get(archiveName)
+  const sha256 = digest(bytes)
+  if (!bytes.length || asset?.size !== bytes.length || asset.digest !== 'sha256:' + sha256)
+    throw Error('Public release asset digest differs: ' + archiveName)
+  const manifest = JSON.parse(await readFile(join(directory, manifestName), 'utf8'))
   if (
-    checksumLines.length !== files.length ||
-    !files.every((name, index) => checksumLines.includes(digest(bytes[index]) + '  ' + name))
+    manifest.tagName !== tag ||
+    manifest.releaseVersion !== version ||
+    manifest.enhancement?.asset !== archiveName ||
+    manifest.enhancement?.sha256 !== 'sha256:' + sha256 ||
+    manifest.enhancement?.size !== bytes.length ||
+    !/^[a-f0-9]{40}$/.test(manifest.sourceCommit ?? '')
   )
-    throw Error('Public SHA256SUMS differs from the downloaded release')
-  const manifest = validateReleaseManifest(JSON.parse(bytes[3]), {
-    tagName: tag,
-    assetName: archiveName,
-    requireMatchingOfficialFeeds: true,
-  })
-  const sha256 = digest(bytes[0])
-  const qualification = JSON.parse(bytes[4])
-  if (
-    manifest.enhancement.sha256 !== 'sha256:' + sha256 ||
-    manifest.enhancement.size !== bytes[0].length ||
-    manifest.qualification !== files[4] ||
-    !/^[a-f0-9]{40}$/.test(manifest.sourceCommit ?? '') ||
-    qualification.status !== 'passed' ||
-    qualification.sourceCommit !== manifest.sourceCommit ||
-    qualification.enhancementVersion !== version ||
-    qualification.officialVersion !== manifest.official.version ||
-    !['darwin', 'win32'].every(
-      (platform) => qualification.platforms?.[platform]?.status === 'passed',
-    )
-  )
-    throw Error('Public release manifest, enhancement ZIP or qualification do not match')
+    throw Error('Public release manifest does not match its tag or enhancement ZIP')
   return { tag, version, sha256, sourceCommit: manifest.sourceCommit }
 }
 
@@ -113,14 +84,19 @@ export async function syncReleaseCask(root) {
       repository,
       '--dir',
       directory,
+      '--pattern',
+      archiveName,
+      '--pattern',
+      manifestName,
     ])
     const identity = await readPublicCaskRelease(release, directory, expectedTag)
     if (git('status', '--porcelain')) throw Error('Cask sync requires a clean checkout')
     for (let attempt = 0; attempt <= 3; attempt++) {
       git('fetch', 'origin', 'main', '--tags')
-      if (git('rev-parse', identity.tag + '^{commit}') !== identity.sourceCommit)
+      const sourceCommit = git('rev-parse', identity.tag + '^{commit}')
+      if (sourceCommit !== identity.sourceCommit)
         throw Error('Public release manifest does not match its canonical tag')
-      git('merge-base', '--is-ancestor', identity.sourceCommit, 'origin/main')
+      git('merge-base', '--is-ancestor', sourceCommit, 'origin/main')
       const readback = latest()
       if (
         readback.id !== release.id ||
@@ -138,6 +114,7 @@ export async function syncReleaseCask(root) {
         console.log(
           JSON.stringify({
             ...identity,
+            sourceCommit,
             homebrew: 'passed',
             mainCommit: git('rev-parse', 'origin/main'),
           }),

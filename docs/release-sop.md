@@ -166,7 +166,7 @@ shasum -a 256 -c SHA256SUMS
 
 ### 7.2 Homebrew Cask 与双端安装入口
 
-公开回读通过后，`sync-cask` 基于当前 `origin/main` 更新 `Casks/opl-dsh.rb` 的版本与 ZIP 摘要。若只需恢复 Cask，在同一运行中重试失败 job，或从主线单独派发。后者会下载并校验公开 Latest 全部资产、联合清单和双端验收记录，只刷新 Cask。
+公开回读通过后，`sync-cask` 只下载公开 Latest 的增强 ZIP 与联合清单，核对 ZIP 摘要、tag、版本和源提交，再基于当前 `origin/main` 更新 `Casks/opl-dsh.rb` 的版本与 ZIP 摘要。若只需恢复 Cask，在同一运行中重试失败 job，或从主线单独派发。后者使用相同的 ZIP 与清单核对，只刷新 Cask。
 
 ```sh
 gh workflow run stable-release.yml --ref main -f cask_only=true

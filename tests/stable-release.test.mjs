@@ -1,14 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import YAML from 'yaml'
 import {
   assertFrozenOfficialArchive,
   assertQualification,
 } from '../scripts/publish-stable-release.mjs'
 import { findReleaseCheckpoints } from '../scripts/release-recovery.mjs'
-import { updateCaskMetadata } from '../scripts/sync-release-cask.mjs'
+import { readPublicCaskRelease, updateCaskMetadata } from '../scripts/sync-release-cask.mjs'
 
 const artifact = {
   sourceCommit: 'a'.repeat(40),
@@ -338,4 +341,65 @@ test('Cask sync is idempotent and cannot downgrade a newer Cask on main', () => 
   assert.equal(updateCaskMetadata(old, identity), expected)
   assert.equal(updateCaskMetadata(expected, identity), expected)
   assert.throws(() => updateCaskMetadata(expected, { ...identity, version: '0.2.80' }), /newer/)
+})
+
+test('Cask release verification checks the ZIP digest and release tag without installer assets', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'opl-dsh-cask-test-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const tag = 'opl-dsh-v0.2.81'
+  const sourceCommit = 'a'.repeat(40)
+  const archive = Buffer.from('release ZIP fixture')
+  const sha256 = createHash('sha256').update(archive).digest('hex')
+  await writeFile(join(directory, 'OPL-DSH-Enhancements.zip'), archive)
+  await writeFile(
+    join(directory, 'release-manifest.json'),
+    JSON.stringify({
+      tagName: tag,
+      releaseVersion: '0.2.81',
+      enhancement: {
+        asset: 'OPL-DSH-Enhancements.zip',
+        sha256: 'sha256:' + sha256,
+        size: archive.length,
+      },
+      sourceCommit,
+    }),
+  )
+  const release = {
+    tag_name: tag,
+    draft: false,
+    prerelease: false,
+    assets: [
+      { name: 'OPL-DSH-Enhancements.zip', size: archive.length, digest: 'sha256:' + sha256 },
+      { name: 'release-manifest.json' },
+    ],
+  }
+  assert.deepEqual(await readPublicCaskRelease(release, directory, tag), {
+    tag,
+    version: '0.2.81',
+    sha256,
+    sourceCommit,
+  })
+  await assert.rejects(readPublicCaskRelease(release, directory, 'opl-dsh-v0.2.82'), /canonical/)
+  await writeFile(
+    join(directory, 'release-manifest.json'),
+    JSON.stringify({
+      tagName: 'opl-dsh-v0.2.80',
+      releaseVersion: '0.2.81',
+      enhancement: {
+        asset: 'OPL-DSH-Enhancements.zip',
+        sha256: 'sha256:' + sha256,
+        size: archive.length,
+      },
+      sourceCommit,
+    }),
+  )
+  await assert.rejects(readPublicCaskRelease(release, directory, tag), /manifest/)
+  await assert.rejects(
+    readPublicCaskRelease(
+      { ...release, assets: [{ ...release.assets[0], digest: 'sha256:' + 'b'.repeat(64) }] },
+      directory,
+      tag,
+    ),
+    /digest/,
+  )
 })
