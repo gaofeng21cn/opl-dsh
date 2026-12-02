@@ -150,7 +150,7 @@ for (const dep of [
   '@deepseek-ai/dsh-tool-fs',
   '@deepseek-ai/dsh-tool-fs-search',
   '@deepseek-ai/dsh-tool-jobs',
-  '@deepseek-ai/dsh-tool-office',
+  '@deepseek-ai/dsh-tool-document',
   '@deepseek-ai/dsh-tool-present',
   '@deepseek-ai/dsh-tool-pwsh',
   '@deepseek-ai/dsh-tool-skill',
