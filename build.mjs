@@ -168,7 +168,7 @@ await writeFile(
       publishConfig: { access: 'public' },
       engines: { dsh: `>=${officialDshVersion}` },
       type: 'module',
-      license: 'MIT',
+      license: project.license,
       description:
         'OPL Gateway accounts and models, setup, updates and shared Desktop enhancements',
       author: project.author,
@@ -273,6 +273,10 @@ await cp(
 await cp(
   join(root, 'licenses/opl-app-logo-apache-2.0.txt'),
   join(output, 'package/licenses/opl-app-logo-apache-2.0.txt'),
+)
+await cp(
+  join(root, 'licenses/deepseek-harness-mit.txt'),
+  join(output, 'package/licenses/deepseek-harness-mit.txt'),
 )
 for (const file of ['LICENSE', 'NOTICE']) await cp(join(root, file), join(output, 'package', file))
 // Windows' bundled bsdtar accepts drive-qualified paths; Git Bash tar treats them as remote archives.

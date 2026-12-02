@@ -2,7 +2,7 @@
 
 # OPL DSH
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D6)](#install) [![macOS arm64](https://img.shields.io/badge/macOS-arm64-000000)](#install) [![Linux](https://img.shields.io/badge/Linux-x64%20CLI%2FWeb-4B5563)](#install)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE) [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D6)](#install) [![macOS arm64](https://img.shields.io/badge/macOS-arm64-000000)](#install) [![Linux](https://img.shields.io/badge/Linux-x64%20CLI%2FWeb-4B5563)](#install)
 
 **OPL enhancement suite for official DeepSeek Harness — use OPL Gateway models, run Codex/Claude/Gemini/Grok harnesses in DSH, or delegate tasks back from Codex.**
 
@@ -103,4 +103,4 @@ Reinstalling preserves logins, sessions, and settings. Official Desktop data is 
 
 OPL DSH is independently maintained by One Person Lab and is not affiliated with DeepSeek. Desktop runtime, sessions, and permissions are provided by official DeepSeek Harness or your chosen execution engine. [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) · [Documentation Index](docs/README.md) · [Model & Harness Architecture](docs/model-harness-architecture.md) · [Compatibility Qualification](docs/compatibility.md)
 
-Licensed under the [MIT License](LICENSE); source attributions are in [NOTICE](NOTICE).
+Licensed under the [Apache License 2.0](LICENSE); source attributions and retained third-party licenses are in [NOTICE](NOTICE).

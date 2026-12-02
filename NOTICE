@@ -1,11 +1,13 @@
 OPL DSH
 Copyright (c) 2026 One Person Lab contributors
+Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 This enhancement suite includes and adapts OPL Gateway and coordination code
 from gaofeng21cn/opl-dsh-legacy, originally developed on DeepSeek Harness.
 Code derived from DeepSeek Harness remains subject to its MIT license:
 Copyright (c) 2026 DeepSeek.
 Source: https://github.com/deepseek-ai/deepseek-harness
+Its license is preserved in licenses/deepseek-harness-mit.txt.
 
 Official DeepSeek Harness Desktop is downloaded separately from DeepSeek.
 Its original resources, signature, attribution and licenses are not modified.

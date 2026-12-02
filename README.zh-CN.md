@@ -2,7 +2,7 @@
 
 # OPL DSH
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D6)](#下载安装) [![macOS arm64](https://img.shields.io/badge/macOS-arm64-000000)](#下载安装) [![Linux](https://img.shields.io/badge/Linux-x64%20CLI%2FWeb-4B5563)](#下载安装)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE) [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D6)](#下载安装) [![macOS arm64](https://img.shields.io/badge/macOS-arm64-000000)](#下载安装) [![Linux](https://img.shields.io/badge/Linux-x64%20CLI%2FWeb-4B5563)](#下载安装)
 
 **官方 DeepSeek Harness 的 OPL 增强套件——在 DSH 中使用 OPL Gateway 模型、运行 Codex / Claude / Gemini / Grok 执行引擎，或从 Codex 反向委派任务。**
 
@@ -101,4 +101,4 @@ One Person Lab 面向论文、基金申请、研究报告等需要多轮审阅�
 
 OPL DSH 由 One Person Lab 独立维护，与 DeepSeek 官方无隶属关系。桌面、会话和权限由官方 DeepSeek Harness 或所选执行引擎提供。[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) · [文档导航](docs/README.md) · [模型与 Harness 架构](docs/model-harness-architecture.md) · [兼容性验证](docs/compatibility.md)
 
-采用 [MIT 许可](LICENSE)，来源声明见 [NOTICE](NOTICE)。
+采用 [Apache 2.0 许可](LICENSE)，来源与保留的第三方许可声明见 [NOTICE](NOTICE)。

@@ -9,6 +9,9 @@ on:
       - 'build.mjs'
       - 'package.json'
       - 'package-lock.json'
+      - 'LICENSE'
+      - 'NOTICE'
+      - 'licenses/**'
       - 'installer/skill/**'
       - 'docs/plugins/**'
       - 'scripts/publish-npm-plugin.mjs'
@@ -50,7 +53,6 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          registry-url: https://registry.npmjs.org
       - name: Bump package version on manual dispatch
         if: github.event_name == 'workflow_dispatch' && inputs.bump != 'none'
         env:
@@ -104,5 +106,14 @@ jobs:
           elif [ "$HAS_NPM_TOKEN" != 'true' ] && [ "$TRUSTED_PUBLISHING" != 'true' ]; then
             echo '未配置 NPM_TOKEN 或 OPL_NPM_TRUSTED_PUBLISHING=true，自动执行 --dry-run 校验。' >> "$GITHUB_STEP_SUMMARY"
             args+=(--dry-run)
+          fi
+          if [ "$HAS_NPM_TOKEN" = 'true' ]; then
+            tmp_npmrc=$(mktemp)
+            trap 'rm -f "$tmp_npmrc"' EXIT
+            chmod 600 "$tmp_npmrc"
+            printf 'registry=https://registry.npmjs.org/\n//registry.npmjs.org/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$tmp_npmrc"
+            export NPM_CONFIG_USERCONFIG="$tmp_npmrc"
+          else
+            unset NODE_AUTH_TOKEN NPM_CONFIG_USERCONFIG npm_config_userconfig
           fi
           node scripts/publish-npm-plugin.mjs "${args[@]}"

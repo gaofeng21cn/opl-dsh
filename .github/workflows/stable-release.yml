@@ -434,13 +434,23 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          registry-url: https://registry.npmjs.org
       - run: npm ci --ignore-scripts
       - run: npm run build
       - name: Publish npm plugin from the verified source
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: node scripts/publish-npm-plugin.mjs --skip-build
+          HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' && 'true' || 'false' }}
+        run: |
+          if [ "$HAS_NPM_TOKEN" = 'true' ]; then
+            tmp_npmrc=$(mktemp)
+            trap 'rm -f "$tmp_npmrc"' EXIT
+            chmod 600 "$tmp_npmrc"
+            printf 'registry=https://registry.npmjs.org/\n//registry.npmjs.org/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$tmp_npmrc"
+            export NPM_CONFIG_USERCONFIG="$tmp_npmrc"
+          else
+            unset NODE_AUTH_TOKEN NPM_CONFIG_USERCONFIG npm_config_userconfig
+          fi
+          node scripts/publish-npm-plugin.mjs --skip-build
 
   emit-receipt:
     needs: [prepare, publish, sync-cask]
