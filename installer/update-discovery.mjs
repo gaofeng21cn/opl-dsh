@@ -306,7 +306,13 @@ async function publicRelease({ signal }) {
   const page = await read(location)
   const assetsPage = await read(`${repository}/releases/expanded_assets/${tagName}`)
   try {
-    const dates = [...page.matchAll(/<relative-time\b[^>]*\bdatetime="([^"]+)"[^>]*>/gu)]
+    const releaseDates = [
+      ...page.matchAll(/\breleased\s+this\s*<relative-time\b[^>]*\bdatetime="([^"]+)"[^>]*>/gu),
+    ]
+    const dates =
+      releaseDates.length > 0
+        ? releaseDates
+        : [...page.matchAll(/<relative-time\b[^>]*\bdatetime="([^"]+)"[^>]*>/gu)]
     if (dates.length !== 1) throw Error('稳定发布时间缺失或重复')
     const asset = (name) => {
       const path = `/gaofeng21cn/opl-dsh/releases/download/${tagName}/${name}`
