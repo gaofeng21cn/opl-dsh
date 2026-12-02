@@ -1,5 +1,8 @@
 # OPL DSH 文档导航
 
+> [!IMPORTANT]
+> **项目状态：已冻结（Frozen）**：OPL DSH 已冻结在最终参考基线 [`OPL DSH v0.2.97`](https://github.com/gaofeng21cn/opl-dsh/releases/tag/opl-dsh-v0.2.97)（仓库保持公开不归档）。建议使用更成熟的 Agent 中台项目 **[CrommaCode](https://cromma.ai/code)**（[GitHub](https://github.com/CrommaAI/crommacode)）；本目录文档作为冻结参考基线保留。
+
 本目录是 OPL DSH（官方 DeepSeek Harness 增强套件）的文档唯一真相归口；每份文档只承担一项长期职责，历史版本说明由 GitHub Releases 与 Git tag 持有，不在本目录累积留存。
 
 ## 用户与配置指南

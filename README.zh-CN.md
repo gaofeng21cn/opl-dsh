@@ -2,7 +2,16 @@
 
 # OPL DSH
 
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE) [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D6)](#下载安装) [![macOS arm64](https://img.shields.io/badge/macOS-arm64-000000)](#下载安装) [![Linux](https://img.shields.io/badge/Linux-x64%20CLI%2FWeb-4B5563)](#下载安装)
+[![Status: Frozen](https://img.shields.io/badge/Status-Frozen-64748B)](#项目状态冻结) [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE) [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D6)](#下载安装) [![macOS arm64](https://img.shields.io/badge/macOS-arm64-000000)](#下载安装) [![Linux](https://img.shields.io/badge/Linux-x64%20CLI%2FWeb-4B5563)](#下载安装)
+
+<a id="项目状态冻结"></a>
+
+> [!IMPORTANT]
+> **项目状态：已冻结（Frozen）——推荐迁移至 [CrommaCode](https://cromma.ai/code)（[GitHub](https://github.com/CrommaAI/crommacode)）**
+>
+> OPL DSH 现已于 [`OPL DSH v0.2.97`](https://github.com/gaofeng21cn/opl-dsh/releases/tag/opl-dsh-v0.2.97)（配套官方 DeepSeek Harness `0.2.3-alpha.3`）冻结为参考基线，GitHub Releases 仅保留该最终版本，不再规划新功能开发、日常维护或自动发版；仓库保持公开且不归档。
+>
+> 目前 **[CrommaCode](https://cromma.ai/code)** 在多 Harness（Claude Code、Codex、Gemini CLI、Cursor CLI、OpenCode 等）桌面协同与 Agent 中台能力上已经相当成熟，建议直接迁移使用 CrommaCode。下方的 `v0.2.97` 安装入口与架构文档仍保留供查阅与参考。
 
 **官方 DeepSeek Harness 的 OPL 增强套件——在 DSH 中使用 OPL Gateway 模型、运行 Codex / Claude / Gemini / Grok 执行引擎，或从 Codex 反向委派任务。**
 

@@ -1,5 +1,8 @@
 # OPL DSH 发布约定
 
+> [!IMPORTANT]
+> **项目已冻结（Frozen baseline: `opl-dsh-v0.2.97`）**：自参考基线 [`OPL DSH v0.2.97`](https://github.com/gaofeng21cn/opl-dsh/releases/tag/opl-dsh-v0.2.97) 起项目进入冻结状态，仓库保持公开不归档，推荐迁移至 [CrommaCode](https://github.com/CrommaAI/crommacode)。已停用每日自动发布（`Stable release`）与插件自动发布（`Publish OPL DSH plugin`）工作流，`.opl-release.json` 已调整为 `manual`；GitHub Releases 仅保留 `opl-dsh-v0.2.97` 单一最终基线。下文保留原联合发布契约作为历史与恢复参考。
+
 OPL DSH 使用一个联合稳定版本表示一套可安装组合。macOS arm64 与 Windows x64 必须使用同一官方 feed 版本并完成资格验收，任一平台失败都会阻断发布。版本号只递增，不复用，不在稳定渠道发布 `-rc`、`-beta` 或 nightly。
 
 本页是发布合同，定义稳定版本的触发、身份、资产和更新边界。按时间顺序执行发布、回读和恢复时，使用[稳定发布 SOP](release-sop.md)；不要从 README、旧 Release Note 或历史命令推导当前流程。
