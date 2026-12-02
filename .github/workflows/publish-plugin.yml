@@ -116,4 +116,7 @@ jobs:
           else
             unset NODE_AUTH_TOKEN NPM_CONFIG_USERCONFIG npm_config_userconfig
           fi
-          node scripts/publish-npm-plugin.mjs "${args[@]}"
+          if ! node scripts/publish-npm-plugin.mjs "${args[@]}"; then
+            grep -iE 'verbose oidc|silly oidc|http fetch POST .*/oidc/' "${HOME}/.npm/_logs/"*-debug-*.log 2>/dev/null | tail -n 20 || true
+            exit 1
+          fi
