@@ -1,6 +1,7 @@
-﻿param([string]$Root = $(if ($env:OPL_SUITE_ROOT) { $env:OPL_SUITE_ROOT } else { Join-Path $env:APPDATA 'OPL DSH Suite' }),[string]$Payload = $PSScriptRoot,[switch]$NoLaunch)
+﻿param([string]$Root = $(if ($env:OPL_SUITE_ROOT) { $env:OPL_SUITE_ROOT } else { Join-Path $env:APPDATA 'OPL DSH Suite' }),[string]$Payload = $PSScriptRoot,[switch]$NoLaunch,[switch]$UnicodeOutput)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+if ($UnicodeOutput) { [Console]::OutputEncoding = [Text.Encoding]::Unicode }
 New-Item -ItemType Directory -Force -Path (Join-Path $Root 'cache') | Out-Null
 Start-Transcript -Path (Join-Path $Root 'installer.log') -Append | Out-Null
 $lock = $null
@@ -51,7 +52,82 @@ try {
     if ($m.Count -ne 1) { throw '官方更新清单无效。' }
     return $m[0].Groups[1].Value.Trim()
   }
-  Write-Output '正在检查 DeepSeek 官方桌面更新…'
+  function Format-ByteSize([long]$Bytes) {
+    if ($Bytes -lt 1024) { return "$Bytes B" }
+    if ($Bytes -lt 1MB) { return ('{0:N1} KB' -f ($Bytes / 1KB)) }
+    if ($Bytes -lt 1GB) { return ('{0:N1} MB' -f ($Bytes / 1MB)) }
+    return ('{0:N2} GB' -f ($Bytes / 1GB))
+  }
+  function Download-OfficialInstaller([string]$Uri, [string]$Destination, [string]$VersionLabel) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $partPath = $Destination + '.part'
+    $maxAttempts = 3
+    for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+      $response = $null
+      $responseStream = $null
+      $fileStream = $null
+      try {
+        if (Test-Path -LiteralPath $partPath) { Remove-Item -LiteralPath $partPath -Force -ErrorAction SilentlyContinue }
+        $request = [Net.HttpWebRequest]::Create($Uri)
+        $request.Method = 'GET'
+        $request.Timeout = 30000
+        $request.ReadWriteTimeout = 30000
+        $request.AllowAutoRedirect = $true
+        $response = $request.GetResponse()
+        if ($response.ResponseUri.Scheme -cne 'https') { throw '官方下载重定向到非 HTTPS 地址。' }
+        $totalBytes = [long]$response.ContentLength
+        $responseStream = $response.GetResponseStream()
+        $fileStream = [IO.File]::Create($partPath)
+        $buffer = New-Object byte[] 131072
+        [long]$downloaded = 0
+        $lastReportMs = -1000
+        $lastPct = -1
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        while (($read = $responseStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+          $fileStream.Write($buffer, 0, $read)
+          $downloaded += $read
+          $nowMs = $sw.ElapsedMilliseconds
+          if ($nowMs - $lastReportMs -ge 1000) {
+            $lastReportMs = $nowMs
+            $sec = [Math]::Max(0.1, $sw.Elapsed.TotalSeconds)
+            $rate = [long]($downloaded / $sec)
+            if ($totalBytes -gt 0) {
+              $lastPct = [Math]::Min(100, [int][Math]::Floor(($downloaded * 100.0) / $totalBytes))
+              Write-Output ('正在下载官方 DeepSeek Harness {0}：{1}%（{2} / {3}，{4}/s）' -f $VersionLabel, $lastPct, (Format-ByteSize $downloaded), (Format-ByteSize $totalBytes), (Format-ByteSize $rate))
+            } else {
+              Write-Output ('正在下载官方 DeepSeek Harness {0}：已下载 {1}（{2}/s）' -f $VersionLabel, (Format-ByteSize $downloaded), (Format-ByteSize $rate))
+            }
+          }
+        }
+        $sec = [Math]::Max(0.1, $sw.Elapsed.TotalSeconds)
+        $rate = [long]($downloaded / $sec)
+        if ($totalBytes -gt 0 -and $lastPct -lt 100) {
+          Write-Output ('正在下载官方 DeepSeek Harness {0}：100%（{1} / {2}，{3}/s）' -f $VersionLabel, (Format-ByteSize $downloaded), (Format-ByteSize $totalBytes), (Format-ByteSize $rate))
+        } elseif ($totalBytes -le 0 -and $downloaded -gt 0) {
+          Write-Output ('正在下载官方 DeepSeek Harness {0}：完成（{1}，{2}/s）' -f $VersionLabel, (Format-ByteSize $downloaded), (Format-ByteSize $rate))
+        }
+        $fileStream.Flush()
+        $fileStream.Dispose(); $fileStream = $null
+        $responseStream.Dispose(); $responseStream = $null
+        $response.Dispose(); $response = $null
+        Move-Item -LiteralPath $partPath -Destination $Destination -Force
+        return
+      } catch {
+        if ($fileStream) { try { $fileStream.Dispose() } catch {} }
+        if ($responseStream) { try { $responseStream.Dispose() } catch {} }
+        if ($response) { try { $response.Dispose() } catch {} }
+        if (Test-Path -LiteralPath $partPath) { Remove-Item -LiteralPath $partPath -Force -ErrorAction SilentlyContinue }
+        if ($attempt -ge $maxAttempts) { throw }
+        Write-Output ('下载中断，正在重试（第 {0}/{1} 次）…' -f ($attempt + 1), $maxAttempts)
+        Start-Sleep -Seconds 1
+      }
+    }
+  }
+  if ($UnicodeOutput) {
+    Write-Output 'OPL DSH: 正在检查 DeepSeek 官方桌面更新…'
+  } else {
+    Write-Output '正在检查 DeepSeek 官方桌面更新…'
+  }
   $content = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Uri 'https://download.deepseek.com/dsh-desk/feeds/win-x64/nightly.yml').Content
   $feed = if ($content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($content) } else { [string]$content }
   $officialVersion = Feed-Scalar $feed 'version'
@@ -127,7 +203,10 @@ try {
     $env:ELECTRON_RUN_AS_NODE='1'
     $args = @((Join-Path $Payload 'compare.cjs'), $app, (Get-Item $oldExe).VersionInfo.FileVersion, $officialVersion) | ForEach-Object { '"' + $_ + '"' }
     $comparison = Start-Process -FilePath $oldExe -ArgumentList $args -Wait -PassThru
-    if ($comparison.ExitCode -eq 0) { $needsInstall = $false }
+    if ($comparison.ExitCode -eq 0) {
+      $needsInstall = $false
+      Write-Output ('已安装官方 DeepSeek Harness {0}，跳过下载。' -f $officialVersion)
+    }
   }
   $exe = Join-Path $app 'DeepSeek Harness.exe'
   if (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) { throw '请先退出 DeepSeek Harness，再运行安装器。' }
@@ -135,21 +214,26 @@ try {
     $archive = Join-Path $Root ('cache\deepseek-harness-' + $officialVersion + '-win-x64.exe')
     if (-not (Test-Path -LiteralPath $archive)) {
       Write-Output ('正在下载官方 DeepSeek Harness ' + $officialVersion + '…')
-      Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile ($archive + '.part')
-      Move-Item -LiteralPath ($archive + '.part') -Destination $archive
+      Download-OfficialInstaller -Uri $url -Destination $archive -VersionLabel $officialVersion
+    } else {
+      Write-Output ('已命中本地缓存：DeepSeek Harness ' + $officialVersion + '。')
     }
+    Write-Output '正在校验官方安装包完整性…'
     $expected = [BitConverter]::ToString([Convert]::FromBase64String($sha512)).Replace('-', '')
     if ((Get-HashHex $archive 'SHA512') -ne $expected.ToLowerInvariant()) { throw '官方安装文件校验失败。' }
+    Write-Output '正在验证官方数字签名…'
     Assert-OfficialSignature $archive
     Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
     # NSIS requires the destination to remain one argument when the suite path
     # contains spaces, which is the default under AppData.
+    Write-Output ('正在安装官方 DeepSeek Harness ' + $officialVersion + '…')
     $destination = '"/D=' + $app + '"'
     $process = Start-Process -FilePath $archive -ArgumentList @('/S', $destination) -Wait -PassThru
     if ($process.ExitCode -ne 0) { throw ('官方运行环境安装失败（退出码 ' + $process.ExitCode + '）。') }
     if ((Get-Item -LiteralPath $exe).VersionInfo.FileVersion -ne $officialVersion) { throw '官方版本与清单不符。' }
   }
   Assert-OfficialSignature $exe
+  Write-Output '正在安装 OPL 增强与配置…'
   $env:ELECTRON_RUN_AS_NODE = '1'
   $env:NODE_USE_SYSTEM_CA = '1'
   $installArgs = @((Join-Path $Payload 'install.mjs'), $app, $Root, $Payload)
@@ -157,6 +241,7 @@ try {
   $installArgs = $installArgs | ForEach-Object { '"' + $_ + '"' }
   $installed = Start-Process -FilePath $exe -ArgumentList $installArgs -Wait -PassThru
   if ($installed.ExitCode -ne 0) { throw 'OPL 增强安装失败。' }
+  Write-Output 'OPL DSH 安装完成。'
 } catch {
   Write-Error $_ -ErrorAction Continue
   exit 1

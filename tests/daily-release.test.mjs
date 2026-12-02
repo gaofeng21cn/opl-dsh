@@ -776,7 +776,7 @@ test('large or unavailable diffs still reach the writer with bounded, explicit e
 })
 
 test('OPL_RELEASE_BOOTSTRAP_ONLY=true skips src-only changes and prepares on installer or upstream changes', async (t) => {
-  const { root, latest, commit } = await fixture(t)
+  const { root, git, latest, commit } = await fixture(t)
   const previous = process.env.OPL_RELEASE_BOOTSTRAP_ONLY
   t.after(() => {
     if (previous === undefined) delete process.env.OPL_RELEASE_BOOTSTRAP_ONLY
@@ -800,4 +800,15 @@ test('OPL_RELEASE_BOOTSTRAP_ONLY=true skips src-only changes and prepares on ins
   await writeFile(join(root, 'installer/install.command'), '#!/bin/bash\n')
   commit()
   assert.equal((await planDailyRelease(root, latest)).action, 'prepare')
+
+  // Modifying packaging/ must also schedule a release even under bootstrap-only mode.
+  const tagV22 = 'opl-dsh-v0.2.22'
+  await writeFile(join(root, 'package.json'), JSON.stringify({ version: '0.2.22' }))
+  commit()
+  git('tag', '-a', tagV22, '-m', 'OPL DSH v0.2.22')
+  const latestV22 = { tag_name: tagV22, draft: false, prerelease: false }
+  await mkdir(join(root, 'packaging'), { recursive: true })
+  await writeFile(join(root, 'packaging/installer-mac.swift'), '// updated\n')
+  commit()
+  assert.equal((await planDailyRelease(root, latestV22)).action, 'prepare')
 })
