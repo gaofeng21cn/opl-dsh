@@ -13,6 +13,7 @@ const repository = 'gaofeng21cn/opl-dsh'
 const productPaths = [
   'src',
   'installer',
+  'packaging',
   'build.mjs',
   'package.mjs',
   'package.json',
@@ -24,6 +25,7 @@ const productPaths = [
 ]
 export const bootstrapPaths = [
   'installer',
+  'packaging',
   'package.mjs',
   'package.json',
   'package-lock.json',

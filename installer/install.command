@@ -22,6 +22,7 @@ fi
 echo "$$" > "$LOCK/pid"
 STAGE=''
 MNT=''
+PART_ARCHIVE=''
 detach_image() {
   if [[ -z "$MNT" ]]; then return; fi
   if ! hdiutil detach "$MNT" && ! hdiutil detach -force "$MNT"; then
@@ -34,8 +35,10 @@ detach_image() {
 }
 cleanup() {
   detach_image || true
+  if [[ -n "$PART_ARCHIVE" ]]; then rm -f "$PART_ARCHIVE"; fi
   if [[ -n "$STAGE" ]]; then rm -rf "$STAGE"; fi
-  rm -f "$LOCK/pid"; rmdir "$LOCK"
+  rm -f "$LOCK/pid" 2>/dev/null || true
+  rmdir "$LOCK" 2>/dev/null || true
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -127,18 +130,27 @@ if [[ -d "$CHECK_APP" ]]; then
   codesign -v -R='anchor apple generic and certificate leaf[subject.OU] = "NAN929V4UM" and identifier "com.deepseek.dsh"' "$CHECK_APP"
   INSTALLED="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$CHECK_APP/Contents/Info.plist")"
   # The official runtime provides semver; don't downgrade a newer installation.
-  if ELECTRON_RUN_AS_NODE=1 "$APP/Contents/MacOS/DeepSeek Harness" "$HERE/compare.cjs" "$APP" "$INSTALLED" "$OFFICIAL_VERSION"; then NEED_INSTALL=0; fi
+  if ELECTRON_RUN_AS_NODE=1 "$APP/Contents/MacOS/DeepSeek Harness" "$HERE/compare.cjs" "$APP" "$INSTALLED" "$OFFICIAL_VERSION"; then
+    NEED_INSTALL=0
+    echo "已安装官方 DeepSeek Harness ${INSTALLED}，跳过下载。"
+  fi
 fi
 if [[ "$NEED_INSTALL" == 1 ]]; then
   ARCHIVE_EXT="${URL##*.}"
   ARCHIVE="${OPL_OFFICIAL_ARCHIVE:-$ROOT/cache/deepseek-harness-$OFFICIAL_VERSION.$ARCHIVE_EXT}"
   if [[ ! -f "$ARCHIVE" ]]; then
     echo "正在下载官方 DeepSeek Harness ${OFFICIAL_VERSION}…"
-    curl --fail --location --retry 2 --proto '=https' --proto-redir '=https' "$URL" -o "$ARCHIVE.part"
-    mv "$ARCHIVE.part" "$ARCHIVE"
+    PART_ARCHIVE="$ARCHIVE.part"
+    curl --fail --location --retry 2 --proto '=https' --proto-redir '=https' "$URL" -o "$PART_ARCHIVE"
+    mv "$PART_ARCHIVE" "$ARCHIVE"
+    PART_ARCHIVE=''
+  else
+    echo "已命中本地缓存：DeepSeek Harness ${OFFICIAL_VERSION}。"
   fi
+  echo '正在校验官方安装包完整性…'
   ACTUAL="$(openssl dgst -sha512 -binary "$ARCHIVE" | openssl base64 -A)"
   [[ "$ACTUAL" == "$SHA512" ]] || { echo '官方安装包校验失败，请删除缓存后重试。'; exit 1; }
+  echo '正在解压官方 DeepSeek Harness…'
   STAGE="$(mktemp -d "$ROOT/cache/unpack.XXXXXX")"
   if [[ "$ARCHIVE_EXT" == dmg ]]; then
     MNT="$(mktemp -d "$ROOT/cache/mount.XXXXXX")"
@@ -149,6 +161,7 @@ if [[ "$NEED_INSTALL" == 1 ]]; then
   else
     ditto -x -k "$ARCHIVE" "$STAGE"
   fi
+  echo '正在验证官方应用签名并安装桌面…'
   codesign --verify --deep --strict "$STAGE/DeepSeek Harness.app"
   codesign -v -R='anchor apple generic and certificate leaf[subject.OU] = "NAN929V4UM" and identifier "com.deepseek.dsh"' "$STAGE/DeepSeek Harness.app"
   spctl --assess --type execute "$STAGE/DeepSeek Harness.app"
@@ -157,6 +170,7 @@ if [[ "$NEED_INSTALL" == 1 ]]; then
   mkdir -p "$(dirname "$APP")"
   mv "$STAGE/DeepSeek Harness.app" "$APP"
 fi
+echo '正在安装 OPL 增强与配置…'
 export NODE_USE_SYSTEM_CA=1
 export ELECTRON_RUN_AS_NODE=1
 if [[ "${OPL_INSTALL_NO_LAUNCH:-0}" == 1 ]]; then set -- "$@" --no-launch; fi

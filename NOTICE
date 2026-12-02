@@ -29,3 +29,8 @@ The source repository's LICENSE at the selected commit applies under Apache
 License, Version 2.0; its full text is included in licenses/opl-app-logo-apache-2.0.txt.
 Source asset: https://raw.githubusercontent.com/gaofeng21cn/one-person-lab-app/75cadab2427e00f8ae41e5fba7c8ec504f6a7905/assets/branding/opl-app-logo.png
 Source commit: 75cadab2427e00f8ae41e5fba7c8ec504f6a7905
+
+The installer icons (packaging/installer.icns and packaging/installer.ico)
+overlay an OPL enhancement badge onto the official DeepSeek Harness icon
+(MIT License, licenses/deepseek-harness-mit.txt). The downloaded official
+DeepSeek Harness desktop application itself remains unmodified.
