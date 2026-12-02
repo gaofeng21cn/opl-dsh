@@ -8,6 +8,7 @@ import {
   officialArchiveName,
   restoreOfficialArchive,
 } from '../scripts/qualification-official-archive.mjs'
+import { formatOfficialFeedOutput } from '../scripts/resolve-official-desktop-feed.mjs'
 
 const version = '0.2.3-alpha.3'
 const dmg = `https://download.deepseek.com/dsh-desk/bin/mac-arm64/deepseek-harness-${version}-mac-arm64.dmg`
@@ -48,4 +49,30 @@ test('only the exact verified upstream archive seeds the isolated installer cach
   await writeFile(cached, body)
   assert.equal(await restoreOfficialArchive(root, destination, feed), true)
   assert.equal(await readFile(destination, 'utf8'), body)
+})
+
+test('resolve-official-desktop-feed forwards feed.path so macOS DMG qualification keeps its .dmg filename', () => {
+  const feeds = {
+    'mac-arm64': {
+      url: 'https://download.deepseek.com/dsh-desk/feeds/mac-arm64/nightly-mac.yml',
+      version,
+      path: dmg,
+      sha512: createHash('sha512').update('dmg').digest('base64'),
+    },
+    'win-x64': {
+      url: 'https://download.deepseek.com/dsh-desk/feeds/win-x64/nightly.yml',
+      version,
+      path: `https://download.deepseek.com/dsh-desk/bin/win-x64/deepseek-harness-${version}-win-x64.exe`,
+      sha512: createHash('sha512').update('exe').digest('base64'),
+    },
+  }
+  const output = formatOfficialFeedOutput(feeds, 'mac-arm64')
+  const feedLine = output.split('\n').find((line) => line.startsWith('feed='))
+  assert.ok(feedLine)
+  const parsed = JSON.parse(feedLine.slice('feed='.length))
+  assert.equal(parsed.path, dmg)
+  assert.equal(
+    officialArchiveName(parsed.version, 'darwin', parsed.path),
+    `deepseek-harness-${version}.dmg`,
+  )
 })
