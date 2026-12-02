@@ -1,0 +1,108 @@
+name: Publish OPL DSH plugin
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'cordis.patch.yml'
+      - 'build.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'installer/skill/**'
+      - 'docs/plugins/**'
+      - 'scripts/publish-npm-plugin.mjs'
+      - 'scripts/build-native-bridge.mjs'
+      - '.github/workflows/publish-plugin.yml'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [none, patch, minor]
+        default: none
+      dist_tag:
+        description: npm dist-tag
+        type: choice
+        options: [latest, next]
+        default: latest
+      dry_run:
+        description: Validate without publishing
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: opl-dsh-publish-plugin
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - name: Bump package version on manual dispatch
+        if: github.event_name == 'workflow_dispatch' && inputs.bump != 'none'
+        env:
+          OPL_NPM_BUMP: ${{ inputs.bump }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          npm version "$OPL_NPM_BUMP" --no-git-tag-version
+          if [ "${{ inputs.dry_run }}" = true ]; then exit 0; fi
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add package.json package-lock.json
+          git commit -m "chore: bump npm plugin version [skip ci]"
+          git push origin HEAD:main
+      - run: npm ci --ignore-scripts
+      - run: npm run generate:rpc
+      - run: npm run check:rpc
+      - run: npm run typecheck
+      - run: npm run check:boundaries
+      - run: npm run format:check
+      - run: npm run build
+      - run: npm test
+      - name: Select publication version and tag
+        id: target
+        shell: bash
+        run: |
+          base=$(node -p "require('./package.json').version")
+          tag='${{ inputs.dist_tag || 'latest' }}'
+          state=$(node --input-type=module -e 'import { checkPublishedVersion } from "./scripts/publish-npm-plugin.mjs"; console.log(checkPublishedVersion(process.argv[1], "https://registry.npmjs.org"))' "$base")
+          if [ "$state" = missing ]; then
+            echo "version=$base" >> "$GITHUB_OUTPUT"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          elif [ "$tag" = next ] || [ "${{ github.event_name }}" = push ]; then
+            stamp=$(node -e "process.stdout.write(new Date(process.argv[1]).toISOString().replace(/[-:TZ]/g, '').slice(0, 14))" "$(git show -s --format=%cI HEAD)")
+            sha=$(git rev-parse --short=12 HEAD)
+            canary=$(node -e "const p=require('./package.json').version.split('.').map(Number); p[2]++; process.stdout.write(p.join('.')+'-main.'+process.argv[1]+'.'+process.argv[2])" "$stamp" "$sha")
+            echo "version=$canary" >> "$GITHUB_OUTPUT"
+            echo "tag=next" >> "$GITHUB_OUTPUT"
+          else
+            echo "package.json version $base 已发布，请先 bump 版本" >&2
+            exit 1
+          fi
+      - name: Publish plugin
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' && 'true' || 'false' }}
+          TRUSTED_PUBLISHING: ${{ vars.OPL_NPM_TRUSTED_PUBLISHING == 'true' && 'true' || 'false' }}
+        run: |
+          args=(--skip-build --version "${{ steps.target.outputs.version }}" --tag "${{ steps.target.outputs.tag }}")
+          if [ '${{ inputs.dry_run || 'false' }}' = 'true' ]; then
+            args+=(--dry-run)
+          elif [ "$HAS_NPM_TOKEN" != 'true' ] && [ "$TRUSTED_PUBLISHING" != 'true' ]; then
+            echo '未配置 NPM_TOKEN 或 OPL_NPM_TRUSTED_PUBLISHING=true，自动执行 --dry-run 校验。' >> "$GITHUB_STEP_SUMMARY"
+            args+=(--dry-run)
+          fi
+          node scripts/publish-npm-plugin.mjs "${args[@]}"

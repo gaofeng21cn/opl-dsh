@@ -22,6 +22,17 @@ const productPaths = [
   'install.ps1',
   'scripts/build-native-bridge.mjs',
 ]
+export const bootstrapPaths = [
+  'installer',
+  'package.mjs',
+  'package.json',
+  'package-lock.json',
+  'build.mjs',
+  'install.sh',
+  'install.ps1',
+  'scripts/official-desktop-feeds.mjs',
+  'scripts/build-native-bridge.mjs',
+]
 const git = (root, args) =>
   execFileSync('git', args, {
     cwd: root,
@@ -172,6 +183,8 @@ export async function planDailyRelease(
   latest,
   { officialVersion, officialWindowsVersion, publishedOfficialVersion } = {},
 ) {
+  const changedPaths =
+    process.env.OPL_RELEASE_BOOTSTRAP_ONLY === 'true' ? bootstrapPaths : productPaths
   const project = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
   if (!stable.test(project.version)) throw Error('OPL version is not stable SemVer')
   if (git(root, ['status', '--porcelain'])) throw Error('Release preparation requires clean source')
@@ -206,7 +219,7 @@ export async function planDailyRelease(
       latest.tag_name,
       'HEAD',
       '--',
-      ...productPaths,
+      ...changedPaths,
     ])
     if (!changes && !upstreamChanged)
       return { action: 'skip', reason: '没有未发布的增强层改动或官方 DSH 版本变化' }
@@ -231,7 +244,7 @@ export async function planDailyRelease(
       currentTag,
       'HEAD',
       '--',
-      ...productPaths,
+      ...changedPaths,
     ])
     const frozenOfficial = frozenOfficialVersion(root, currentTag)
     if (

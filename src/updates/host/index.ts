@@ -26,7 +26,10 @@ export class UpdateService extends TypertRemoteService {
       return async () => {
         offFailure()
         this.shutdown.abort()
-        await this.controller.dispose()
+        const disposal = this.controller.dispose()
+        // The official manager can unload this service as part of its own update.
+        if (this.controller.isRegistryUpdateRunning()) void disposal
+        else await disposal
         ctx.oplUpdateRuntime.drained('controller')
       }
     })

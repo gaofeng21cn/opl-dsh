@@ -92,6 +92,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
+          OPL_RELEASE_BOOTSTRAP_ONLY: ${{ vars.OPL_RELEASE_BOOTSTRAP_ONLY }}
           OPL_RELEASE_REBUILD: ${{ inputs.rebuild }}
           OPL_RELEASE_NOTES_CODEX_API_KEY: ${{ secrets.OPL_RELEASE_NOTES_CODEX_API_KEY }}
         run: node scripts/prepare-daily-release.mjs
@@ -412,6 +413,34 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OPL_RELEASE_TAG: ${{ needs.publish.outputs.tag }}
         run: node scripts/sync-release-cask.mjs
+
+  publish-npm:
+    concurrency:
+      group: opl-dsh-publish-plugin
+      cancel-in-progress: false
+    needs: [prepare, package, publish]
+    if: >-
+      !cancelled() && needs.publish.result == 'success' &&
+      (vars.OPL_NPM_TRUSTED_PUBLISHING == 'true' || vars.OPL_NPM_PUBLISH_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.source_commit }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Publish npm plugin from the verified source
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: node scripts/publish-npm-plugin.mjs --skip-build
 
   emit-receipt:
     needs: [prepare, publish, sync-cask]

@@ -15,7 +15,11 @@ OPL DSH 使用一个联合稳定版本表示一套可安装组合。macOS arm64 
 
 OPL DSH 是官方桌面的打包增强层，采用与 OPL 智能体相同的每日云端巡检发布策略。用户持续授权 GitHub Actions 在 `gaofeng21cn/opl-dsh` 内自动准备版本、提交主线、创建发布 tag、运行既有稳定发布工作流并公开合格资产，无需用户逐次手动触发或批准。
 
-本仓定时入口启用期间，`.github/workflows/stable-release.yml` 每日北京时间 02:37 运行，GitHub 调度可能延迟。每次运行检查 `main` 与最新公开稳定 tag 之间的增强层改动，同时读取官方 macOS arm64、Windows x64 更新清单，并与最新公开联合清单的官方版本比较。插件源码、配置、协作 Skill、安装器、构建入口和依赖有未发布更新或修复，或官方 feed 版本发生变化时，自动递增 OPL patch 版本并生成中文发布说明。上游单独更新也会重新构建；两份 feed 必须解析成功且版本相同，发布全过程使用准备阶段冻结的版本。开发 API 依赖仍按实际接口需要维护。维护者已准备的更高稳定版本和对应说明予以沿用。只有文档、测试、发布流程或 Homebrew 派生元数据变化，且官方版本也未变化时跳过，不制造空版本。
+本仓定时入口启用期间，`.github/workflows/stable-release.yml` 每日北京时间 02:37 运行，GitHub 调度可能延迟。每次运行检查 `main` 与最新公开稳定 tag 之间的增强层改动，同时读取官方 macOS arm64、Windows x64 更新清单，并与最新公开联合清单的官方版本比较。插件源码、配置、协作 Skill、安装器、构建入口和依赖有未发布更新或修复，或官方 feed 版本发生变化时，自动递增 OPL patch 版本并生成中文发布说明；当仓变量 `OPL_RELEASE_BOOTSTRAP_ONLY=true` 时，联合发布准备只对安装引导路径（`installer/`、`package.mjs`、`install.sh`、`install.ps1`、`scripts/official-desktop-feeds.mjs`）或官方桌面 feed 版本变化重打完整 DMG/EXE，日常插件更新改由轻量 npm 轨道承担。上游单独更新也会重新构建；两份 feed 必须解析成功且版本相同，发布全过程使用准备阶段冻结的版本。开发 API 依赖仍按实际接口需要维护。维护者已准备的更高稳定版本和对应说明予以沿用。只有文档、测试、发布流程或 Homebrew 派生元数据变化，且官方版本也未变化时跳过，不制造空版本。
+
+## 纯插件轻量 npm 发布轨道
+
+`.github/workflows/publish-plugin.yml` 负责纯插件包 `@one-person-lab/dsh-opl`（包含 `engines.dsh` 与纯跨平台 Skill 副本）的轻量发布：推送 `main` 涉及插件/构建路径或手动触发时，在 `ubuntu-latest` 运行类型、边界、格式、构建与全部测试并通过 `scripts/publish-npm-plugin.mjs` 执行预检（入口完整性、SemVer、非零二进制拦截与幂等版本检查）。配置 `NPM_TOKEN` Secret 或启用 `OPL_NPM_TRUSTED_PUBLISHING=true`（OIDC Trusted Publishing）后自动正式发布（未发布版本发往 `latest`，已发布版本号的 `main` 推送发往 `<nextPatch>-main.<timestamp>.<sha>` 的 `next` tag）；未配置发布凭据前自动降级为 `--dry-run` 预检。完整联合稳定发版在公开 GitHub Release 后亦通过幂等 `publish-npm` 任务（需开启对应仓变量或凭据）同步发布到 npm。
 
 官方版本比较使用 GitHub Latest 中经资产摘要校验的 `release-manifest.json`，不解析 Release Note 作为版本依据。任一 feed 读取失败、字段无效、两平台版本不一致或冻结版本发生变化时停止准备、打包和发布。新候选的 annotated tag 固定两平台共同版本；打包和发布再次核对实时 feed。上游在未完成候选期间变化时，从主线准备新的 OPL patch，保留旧 tag；显式恢复旧 tag 时若官方版本已变化则拒绝混用。
 
@@ -50,7 +54,7 @@ OPL Host 启动后异步检查 GitHub `releases/latest`，随后每六小时检�
 
 本地验收候选仍可检查新版本，但只有用户显式准备后才替换。延后更新要求原安装、目标包及清单声明 `updateProtocolVersion: 2`，且官方桌面版本完全一致；缺少协议声明或版本不同则使用完整安装包。
 
-增强插件加载后即可检查更新；安装已准备的增强包由退出后的后台 watcher 完成，兼容维护启动器仍可用于恢复。更新器按当前平台从 `official.feeds` 选择官方版本；官方桌面自身继续按 DeepSeek 原生机制更新，OPL 不修改官方签名资源。
+增强插件加载后即可检查更新：当当前 profile 通过 npm registry（`bundle.update === 'registry'`）安装 `@one-person-lab/dsh-opl` 时，Host 更新服务优先通过官方 `dsh-plugin-manager`（`listVersions` / `updateBundle`）完成发现、原生 `engines.dsh` 兼容性拦截与增量升级（HMR 下热生效，无 HMR 时写入磁盘等待重启生效，不启用旧版退出后 watcher）；使用离线增强包安装或 `OPL_SUITE_INSTALL_SOURCE=archive` 的存量 profile 继续沿用原有的 GitHub Latest 增强 ZIP 退出后更新链路，两者共存且共用统一设置与状态接口。安装器在非本地候选与非离线验收模式下优先尝试 `--registry-spec @one-person-lab/dsh-opl@<version>`，失败时自动无损回退随包离线 `.tgz`。官方桌面自身继续按 DeepSeek 原生机制更新，OPL 不修改官方签名资源。
 
 ## 历史清理
 

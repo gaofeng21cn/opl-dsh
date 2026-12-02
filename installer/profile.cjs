@@ -11,6 +11,8 @@ const parsedArgs = parseArgs({
   options: {
     'ofm-upgrade': { type: 'boolean', default: false },
     'default-context': { type: 'boolean', default: false },
+    'registry-spec': { type: 'string' },
+    'link-local': { type: 'string' },
   },
   allowPositionals: true,
   strict: false,
@@ -18,6 +20,7 @@ const parsedArgs = parseArgs({
 const [application, home, archive, companion] = parsedArgs.positionals
 const installDefaultContext = Boolean(parsedArgs.values['default-context'])
 const ofmUpgradeMode = Boolean(parsedArgs.values['ofm-upgrade'])
+const registrySpec = parsedArgs.values['registry-spec']
 const teamBundle = '@deepseek-ai/dsh-experimental-agent-team-profile'
 const computerUseBundle = '@deepseek-ai/dsh-cua-bundle'
 const cliProfile = process.env.OPL_DSH_CLI_PROFILE
@@ -122,6 +125,25 @@ async function main() {
     )
     if (result.exitCode !== 0) throw new Error('Plugin installation failed')
   }
+  const installSuite = async () => {
+    if (registrySpec && process.env.OPL_SUITE_INSTALL_SOURCE !== 'archive') {
+      try {
+        await install(['add', '--save-exact', registrySpec])
+        return
+      } catch (error) {
+        console.warn(`从 npm registry 安装增强插件失败，回退随包离线增强包：${error.message}`)
+      }
+    }
+    if (process.env.OPL_LOCAL_INSTALL_OFFLINE === '1') {
+      try {
+        await install(['add', '--offline', resolve(archive)])
+        return
+      } catch (error) {
+        console.warn(`离线安装本地增强包失败，回退常规本地依赖解析：${error.message}`)
+      }
+    }
+    await install(['add', resolve(archive)])
+  }
   const restoreBundles = async (bundles) => {
     const { withFileLock } = await load('@deepseek-ai/dsh-atomic-write')
     const { stopped } = require('./ofm-owner.cjs')
@@ -134,6 +156,14 @@ async function main() {
       },
       { waitMs: 1000 },
     )
+  }
+  if (parsedArgs.values['link-local']) {
+    await require('./ofm-owner.cjs').stopped(dir)
+    await preserveModelPlugins({
+      dir,
+      install: () => install(['add', 'link:' + resolve(parsedArgs.values['link-local'])]),
+    })
+    return
   }
   if (ofmUpgradeMode) {
     // Register the independent OFM directory through the official profile operations.
@@ -170,7 +200,7 @@ async function main() {
       collaboration: collaborationWasDisabled,
     },
   })
-  await preserveModelPlugins({ dir, install: () => install(['add', resolve(archive)]) })
+  await preserveModelPlugins({ dir, install: installSuite })
   await lockManifest(
     join(dir, 'package.json'),
     async () => {
@@ -199,7 +229,8 @@ async function main() {
     },
     { waitMs: 1000 },
   )
-  await installModelPlugins({ dir, home, install, restoreBundles })
+  if (process.env.OPL_LOCAL_INSTALL_OFFLINE !== '1')
+    await installModelPlugins({ dir, home, install, restoreBundles })
   const { releaseOfmManaged } = require('./ofm-owner.cjs')
   await releaseOfmManaged({
     dir,
@@ -294,6 +325,7 @@ async function main() {
   const contextProfile = boot.readProfileManifest('dsh', dir)
   if (
     installDefaultContext &&
+    process.env.OPL_LOCAL_INSTALL_OFFLINE !== '1' &&
     !existsSync(contextReceipt) &&
     contextProfile.dsh?.profile?.bundles?.includes('@deepseek-ai/dsh-base') &&
     !contextProfile.dsh.profile.bundles.includes('billion-context-dsh')

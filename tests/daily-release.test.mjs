@@ -774,3 +774,30 @@ test('large or unavailable diffs still reach the writer with bounded, explicit e
     assert.equal(result.attempts.length, 1)
   }
 })
+
+test('OPL_RELEASE_BOOTSTRAP_ONLY=true skips src-only changes and prepares on installer or upstream changes', async (t) => {
+  const { root, latest, commit } = await fixture(t)
+  const previous = process.env.OPL_RELEASE_BOOTSTRAP_ONLY
+  t.after(() => {
+    if (previous === undefined) delete process.env.OPL_RELEASE_BOOTSTRAP_ONLY
+    else process.env.OPL_RELEASE_BOOTSTRAP_ONLY = previous
+  })
+  process.env.OPL_RELEASE_BOOTSTRAP_ONLY = 'true'
+  await writeFile(join(root, 'src/plugin.ts'), 'export const plugin = 2\n')
+  commit()
+  assert.equal((await planDailyRelease(root, latest)).action, 'skip')
+  assert.equal(
+    (
+      await planDailyRelease(root, latest, {
+        officialVersion: '0.2.3-alpha.4',
+        officialWindowsVersion: '0.2.3-alpha.4',
+        publishedOfficialVersion: '0.2.3-alpha.3',
+      })
+    ).action,
+    'prepare',
+  )
+  await mkdir(join(root, 'installer'), { recursive: true })
+  await writeFile(join(root, 'installer/install.command'), '#!/bin/bash\n')
+  commit()
+  assert.equal((await planDailyRelease(root, latest)).action, 'prepare')
+})

@@ -4,12 +4,17 @@ import { resolve, join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
+import { valid } from 'semver'
 import { generateRpc } from './scripts/generate-rpc.mjs'
 import { buildNativeBridge } from './scripts/build-native-bridge.mjs'
 const root = import.meta.dirname
 const output = process.env.OPL_DIST_DIR ? resolve(process.env.OPL_DIST_DIR) : join(root, 'dist')
 const project = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 const version = project.version
+const officialDependency = project.devDependencies?.['@deepseek-ai/dsh-agent']
+const officialDshVersion = String(officialDependency ?? '').replace(/^[^0-9]*/u, '')
+if (!valid(officialDshVersion))
+  throw new Error(`无法从 @deepseek-ai/dsh-agent 解析官方版本：${officialDependency}`)
 const suiteVersionDefine = {
   __OPL_SUITE_VERSION__: JSON.stringify(version),
 }
@@ -160,13 +165,15 @@ await writeFile(
     {
       name: '@one-person-lab/dsh-opl',
       version,
+      publishConfig: { access: 'public' },
+      engines: { dsh: `>=${officialDshVersion}` },
       type: 'module',
       license: 'MIT',
       description:
         'OPL Gateway accounts and models, setup, updates and shared Desktop enhancements',
       author: project.author,
       homepage: project.homepage,
-      repository: project.repository,
+      repository: { ...project.repository, url: 'git+' + project.repository.url },
       icon: './icon.png',
       main: './lib/index.js',
       exports: {
@@ -201,6 +208,18 @@ await cp(join(root, 'src/suite/locale'), join(output, 'package/locale'), { recur
 await cp(join(root, project.icon), join(output, 'package/icon.png'))
 await cp(join(root, 'docs/plugins/opl-dsh.zh.md'), join(output, 'package/README.md'))
 await cp(join(root, 'docs/plugins/opl-dsh.en.md'), join(output, 'package/README.en.md'))
+/** Keep relative sibling imports external while bundling node_modules completely. */
+const externalLocalInstallerImports = {
+  name: 'external-local-installer-imports',
+  setup(builder) {
+    builder.onResolve({ filter: /^\.\.?\// }, (args) => {
+      if (args.importer && !args.importer.includes('node_modules')) {
+        return { path: args.path, external: true }
+      }
+      return undefined
+    })
+  },
+}
 await bundle({
   entryPoints: [join(root, 'installer/skill/harness-mcp.mjs')],
   bundle: true,
@@ -210,6 +229,41 @@ await bundle({
   banner: esmRequireBanner,
   outfile: join(output, 'package/lib/harness-mcp.mjs'),
 })
+// The npm plugin carries a pure-text Skill copy for Host-side self-sync. Keep
+// the three dependency-heavy entry points bundled while retaining the other
+// coordinator modules as portable source files.
+const skillOutput = join(output, 'package/skill')
+await mkdir(skillOutput, { recursive: true })
+const bundledSkillEntries = new Set(['harness-mcp.mjs', 'control.mjs', 'coordinator/cli.mjs'])
+async function copySkillSources(directory, relativeDirectory = '') {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const relativePath = relativeDirectory ? join(relativeDirectory, entry.name) : entry.name
+    if (entry.isDirectory()) {
+      await mkdir(join(skillOutput, relativePath), { recursive: true })
+      await copySkillSources(join(directory, entry.name), relativePath)
+    } else if (
+      entry.isFile() &&
+      /\.(?:md|mjs|c)$/u.test(relativePath) &&
+      !bundledSkillEntries.has(relativePath.replaceAll('\\', '/'))
+    ) {
+      await cp(join(directory, entry.name), join(skillOutput, relativePath))
+    }
+  }
+}
+await copySkillSources(join(root, 'installer/skill'))
+for (const entry of ['harness-mcp.mjs', 'control.mjs', 'coordinator/cli.mjs']) {
+  await bundle({
+    entryPoints: [join(root, 'installer/skill', entry)],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+    plugins: [externalLocalInstallerImports],
+    banner: esmRequireBanner,
+    outfile: join(skillOutput, entry),
+  })
+}
+await cp(join(root, 'installer/windows-lifecycle.mjs'), join(skillOutput, 'windows-lifecycle.mjs'))
 await cp(join(root, 'cordis.patch.yml'), join(output, 'package/cordis.patch.yml'))
 await mkdir(join(output, 'package/licenses'), { recursive: true })
 await cp(
@@ -226,10 +280,16 @@ const tar =
   process.platform === 'win32'
     ? join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'tar.exe')
     : 'tar'
-await writeFile(
-  join(output, 'package/lib/typert.host.js'),
-  await readFile(join(root, 'src/generated/host.mjs'), 'utf8'),
-)
+await bundle({
+  entryPoints: [join(root, 'src/generated/host.mjs')],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node24',
+  external: ['@deepseek-ai/*', 'zod'],
+  banner: esmRequireBanner,
+  outfile: join(output, 'package/lib/typert.host.js'),
+})
 execFileSync(
   tar,
   ['-czf', join(output, `opl-dsh-enhancements-${version}.tgz`), '-C', output, 'package'],
@@ -246,18 +306,6 @@ console.log(join(output, name))
 
 const installer = join(output, 'OPL DSH 一键安装')
 await rm(installer, { recursive: true, force: true })
-/** Keep relative sibling imports inside installer/ external while bundling node_modules completely. */
-const externalLocalInstallerImports = {
-  name: 'external-local-installer-imports',
-  setup(builder) {
-    builder.onResolve({ filter: /^\.\.?\// }, (args) => {
-      if (args.importer && !args.importer.includes('node_modules')) {
-        return { path: args.path, external: true }
-      }
-      return undefined
-    })
-  },
-}
 await cp(join(root, 'installer'), installer, { recursive: true })
 for (const entry of [
   'skill/harness-mcp.mjs',

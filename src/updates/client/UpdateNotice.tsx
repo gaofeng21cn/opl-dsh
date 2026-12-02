@@ -87,8 +87,15 @@ export function UpdateNotice({
     ) : null
   }
   if (!status) return null
+  const registryPendingMatch = Boolean(
+    status.source === 'registry' &&
+    status.pendingVersion &&
+    (!status.release || status.pendingVersion === status.release.version),
+  )
   const canDirectApply = Boolean(
-    !status.localCandidate && status.release?.compatibility === 'enhancement',
+    !status.localCandidate &&
+    !registryPendingMatch &&
+    status.release?.compatibility === 'enhancement',
   )
   const version = canDirectApply
     ? status.release!.version
@@ -103,13 +110,15 @@ export function UpdateNotice({
           ? 'noticeFullSuite'
           : 'noticeAvailable'
       : status.pendingVersion && !canDirectApply
-        ? restart?.phase === 'handoff'
-          ? 'noticeHandoff'
-          : countdown !== null
-            ? 'noticeCountdown'
-            : restart?.phase === 'waiting'
-              ? 'noticeWaiting'
-              : 'noticePending'
+        ? status.source === 'registry'
+          ? 'noticeRegistryPending'
+          : restart?.phase === 'handoff'
+            ? 'noticeHandoff'
+            : countdown !== null
+              ? 'noticeCountdown'
+              : restart?.phase === 'waiting'
+                ? 'noticeWaiting'
+                : 'noticePending'
         : handoff
           ? 'noticeHandoff'
           : countdown !== null

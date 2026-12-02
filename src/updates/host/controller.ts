@@ -16,6 +16,7 @@ export interface InstalledUpdateIdentity {
   suiteVersion: string
   officialVersion: string
   localCandidate?: boolean
+  source?: 'registry' | 'suite'
 }
 
 export interface UpdateOperations {
@@ -28,7 +29,10 @@ export interface UpdateOperations {
   pending(): Promise<string | null>
   preparedUpdateNeedsReplacement?(): Promise<boolean>
   armPending?(): Promise<void>
-  prepare(signal: AbortSignal, expectedVersion: string): Promise<void>
+  prepare(
+    signal: AbortSignal,
+    expectedVersion: string,
+  ): Promise<void | 'applied' | 'restart-required'>
   cancel(): Promise<void>
   policy?(): OplUpdatePolicy
   savePolicy?(policy: OplUpdatePolicy): Promise<void>
@@ -189,8 +193,10 @@ function cached(value: unknown): Partial<OplUpdateStatus> {
     typeof release.officialVersion === 'string' &&
     typeof release.publishedAt === 'string' &&
     Number.isFinite(Date.parse(release.publishedAt)) &&
-    release.url ===
-      `https://github.com/gaofeng21cn/opl-dsh/releases/tag/opl-dsh-v${release.version}` &&
+    (release.url ===
+      `https://github.com/gaofeng21cn/opl-dsh/releases/tag/opl-dsh-v${release.version}` ||
+      release.url ===
+        `https://www.npmjs.com/package/@one-person-lab/dsh-opl/v/${release.version}`) &&
     ['enhancement', 'full-suite'].includes(release.compatibility)
   ) {
     const { summary, ...identity } = release
@@ -202,6 +208,7 @@ function cached(value: unknown): Partial<OplUpdateStatus> {
   )
     result.error = row.error as OplUpdateError
   if (validFailure(row.failure)) result.failure = row.failure
+  if (row.source === 'registry' || row.source === 'suite') result.source = row.source
   return result
 }
 
@@ -279,6 +286,7 @@ export class UpdateController implements OplUpdateApi {
         automatic: this.operations.automatic(),
         policy: this.operations.policy?.() ?? { ...defaultUpdatePolicy },
       }
+      if (current.source) this.value.source = current.source
       // Discovery cached for another installed package cannot assert its compatibility.
       if (
         raw?.installedVersion !== current.suiteVersion ||
@@ -383,6 +391,7 @@ export class UpdateController implements OplUpdateApi {
           this.value.installedVersion = current.suiteVersion
           this.value.officialVersion = current.officialVersion
           this.value.localCandidate = current.localCandidate === true
+          if (current.source) this.value.source = current.source
           this.value.release = release
           if (
             this.value.restart?.phase === 'failed' &&
@@ -473,10 +482,15 @@ export class UpdateController implements OplUpdateApi {
       this.publish()
       let stage: 'download' | 'confirm' | 'apply' = 'download'
       try {
-        await this.operations.prepare(abort.signal, expectedVersion)
+        const application = await this.operations.prepare(abort.signal, expectedVersion)
         if (!this.closed && !abort.signal.aborted) {
           stage = 'confirm'
           this.value.pendingVersion = await this.operations.pending()
+          if (application === 'applied') {
+            this.value.installedVersion = expectedVersion
+            this.value.release = null
+            this.value.restart = undefined
+          }
           if (this.value.pendingVersion) {
             stage = 'apply'
             await this.operations.armPending?.()
@@ -499,6 +513,7 @@ export class UpdateController implements OplUpdateApi {
                 this.value.installedVersion = current.suiteVersion
                 this.value.officialVersion = current.officialVersion
                 this.value.localCandidate = current.localCandidate === true
+                if (current.source) this.value.source = current.source
                 this.value.release = latest
                 const now = new Date().toISOString()
                 this.value.checkedAt = now
@@ -574,6 +589,12 @@ export class UpdateController implements OplUpdateApi {
         if (this.closed || this.applyEpoch !== epoch) return structuredClone(this.value)
         const prepared = await this.prepare()
         if (prepared.error) return structuredClone(this.value)
+        if (
+          prepared.source === 'registry' &&
+          prepared.installedVersion === version &&
+          !prepared.pendingVersion
+        )
+          return structuredClone(this.value)
       }
       if (this.closed || this.applyEpoch !== epoch) return structuredClone(this.value)
       if (this.value.pendingVersion !== version) {
@@ -612,7 +633,8 @@ export class UpdateController implements OplUpdateApi {
       this.prepareAbort?.abort()
       await this.preparing
       await this.operations.cancel()
-      this.value.pendingVersion = null
+      this.value.pendingVersion =
+        this.value.source === 'registry' ? await this.operations.pending() : null
       this.value.error = null
       this.value.failure = null
       try {
@@ -677,6 +699,10 @@ export class UpdateController implements OplUpdateApi {
   /** Publish a failed quit without retrying the same update in a loop. */
   handoffFailed(): void {
     this.idle.handoffFailed()
+  }
+
+  isRegistryUpdateRunning(): boolean {
+    return this.value.source === 'registry' && this.preparing !== undefined
   }
 
   /** Abort owned requests and wait for their file operations before unloading. */

@@ -1683,3 +1683,30 @@ it('shows release-changed guidance and a refreshStatus button for lock or apply 
   await click(button(f.container, zh.refreshStatus))
   expect(f.api.status).toHaveBeenCalled()
 })
+
+it('shows official registry channel and restart-to-apply wording when pending from npm', async () => {
+  const f = await mount({
+    initial: status({
+      source: 'registry',
+      release: release({ version: '0.2.95' }),
+      pendingVersion: '0.2.95',
+    }),
+  })
+  expect(section(f.container).textContent).toContain(zh.channelRegistry)
+  expect(section(f.container).textContent).toContain(
+    zh.registryPending.replace('{version}', '0.2.95'),
+  )
+  expect(
+    Array.from(section(f.container).querySelectorAll('button')).find(
+      (node) => node.textContent === zh.applyNow,
+    ),
+  ).toBeUndefined()
+  const noticeButton = f.container.querySelector('[data-opl-update-notice="0.2.95"]') as HTMLElement
+  expect(noticeButton).not.toBeNull()
+  expect(noticeButton.getAttribute('title')).toBe(
+    zh.noticeRegistryPending.replace('{version}', '0.2.95'),
+  )
+  await click(noticeButton)
+  expect(f.openSettings).toHaveBeenCalledWith('updates')
+  expect(f.api.applyNow).not.toHaveBeenCalled()
+})

@@ -17,6 +17,30 @@ const appKit = `
   }
 `
 
+/** Identify and optionally quit every running instance of one signed app bundle. */
+export async function runningMacDesktopPids(application, { quit = false } = {}) {
+  const script = `
+    ObjC.import('AppKit')
+    function run([bundle, quit]) {
+      const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier('com.deepseek.dsh')
+      const pids = []
+      for (let index = 0; index < apps.count; index++) {
+        const app = apps.objectAtIndex(index)
+        if (app.terminated || ObjC.unwrap(app.bundleURL.path.stringByResolvingSymlinksInPath) !== bundle) continue
+        if (quit === 'true' && !app.terminate) throw Error('macOS 未接受退出请求')
+        pids.push(app.processIdentifier)
+      }
+      return JSON.stringify(pids)
+    }
+  `
+  const { stdout } = await run(
+    '/usr/bin/osascript',
+    ['-l', 'JavaScript', '-e', script, await realpath(application), String(quit)],
+    { timeout: 5000 },
+  )
+  return JSON.parse(stdout)
+}
+
 /** Identify the app by its live Host parent, registered bundle and supported launch arguments. */
 export async function macDesktopIdentity(application, hostPid) {
   if (process.platform !== 'darwin' || !Number.isSafeInteger(hostPid) || hostPid <= 1) return null

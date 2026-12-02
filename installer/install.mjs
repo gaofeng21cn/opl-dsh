@@ -4,6 +4,7 @@ import { isLocalCandidateInstall } from './update.mjs'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, mkdirSync, cpSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
+import { parseArgs } from 'node:util'
 import { homedir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { launchIndependent, windowsSuiteLauncher } from './windows-lifecycle.mjs'
@@ -14,7 +15,8 @@ import {
 } from './runtime-backups.mjs'
 const [app, root, payload, ...flags] = process.argv.slice(2)
 // The official desktop resolves the same default when DSH_HOME is unset.
-const home = process.env.OPL_DSH_HOME?.trim() || join(homedir(), '.dsh')
+const home =
+  process.env.OPL_DSH_HOME?.trim() || process.env.DSH_HOME?.trim() || join(homedir(), '.dsh')
 const executable =
   process.platform === 'win32'
     ? join(app, 'DeepSeek Harness.exe')
@@ -130,6 +132,23 @@ if (desktopRunning) {
   await idleTasks(desktopBinding)
   await closeDesktop(desktopBinding.pid)
 }
+const suiteVersion = artifact.enhancementVersion ?? artifact.version
+const requestedRegistrySpec = parseArgs({
+  args: flags,
+  options: { 'registry-spec': { type: 'string' } },
+  strict: false,
+}).values['registry-spec']
+if (
+  requestedRegistrySpec !== undefined &&
+  !/^@one-person-lab\/dsh-opl(?:@[0-9A-Za-z.+-]+)?$/u.test(requestedRegistrySpec)
+)
+  throw new Error('无效的 OPL DSH npm registry spec')
+const registryEligible =
+  !flags.includes('--local-candidate') &&
+  process.env.OPL_QUALIFICATION_SKIP_PROVIDER_SECRET_WRITE !== '1' &&
+  process.env.OPL_SUITE_INSTALL_SOURCE !== 'archive' &&
+  typeof suiteVersion === 'string' &&
+  /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(suiteVersion)
 const release = join(root, 'releases', artifact.suiteSha256)
 if (existsSync(release)) {
   for (const [file, expected] of Object.entries(artifact.payloadFiles))
@@ -151,7 +170,16 @@ if (!existsSync(patch))
   )
 run(
   executable,
-  [join(release, 'profile.cjs'), app, home, join(release, artifact.name), '--default-context'],
+  [
+    join(release, 'profile.cjs'),
+    app,
+    home,
+    join(release, artifact.name),
+    ...(registryEligible
+      ? ['--registry-spec', requestedRegistrySpec ?? `@one-person-lab/dsh-opl@${suiteVersion}`]
+      : []),
+    '--default-context',
+  ],
   {
     ELECTRON_RUN_AS_NODE: '1',
   },

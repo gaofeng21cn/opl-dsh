@@ -98,7 +98,9 @@ npm test
 
 原生 Client、兼容控制入口和 Skill 调用使用同一个生成契约。Provider 专有模型字段使用可递归的 JSON 类型，经过前后端校验后保留，避免编辑显示名称时丢掉模型能力配置。Host 内部 Remote 调用通过统一兼容入口携带官方 Peer（转发保留调用者身份，后台调用使用随 Context 释放的 owner Peer；旧桌面缺失该工厂时沿用原有内部调用）。
 
-`build.mjs` 先生成契约，再构建 Host、Client 和外部执行器协议桥。官方服务保持 runtime peer；peer 清单来自构建器依赖元数据。Client 样式跟随插件生命周期释放。增强清单记录官方目标版本、内部修订、源提交、dirty 状态、源树摘要及各发布文件摘要，避免将未提交构建误认为纯 HEAD 产物。源树摘要从 Git 已跟踪文件动态取集，排除派生的 Homebrew Cask，包含新增运行文件；本地未跟踪的审看资料不参与产品来源身份。
+`build.mjs` 先生成契约，再构建 Host、Client 和外部执行器协议桥。官方服务保持 runtime peer；peer 清单来自构建器依赖元数据，同时写入 `publishConfig.access = "public"` 与 `engines.dsh`（跟随当前目标官方版本），并在 `dist/package/skill/` 打入纯跨平台文本/JS Skill 副本供 Host 启动自同步（不包含 Mach-O/EXE 等原生二进制）。Client 样式跟随插件生命周期释放。增强清单记录官方目标版本、内部修订、源提交、dirty 状态、源树摘要及各发布文件摘要，避免将未提交构建误认为纯 HEAD 产物。源树摘要从 Git 已跟踪文件动态取集，排除派生的 Homebrew Cask，包含新增运行文件；本地未跟踪的审看资料不参与产品来源身份。
+
+本机开发改动后如需在当前桌面立即验证，可直接运行 `npm run install:local`（默认校验本机官方桌面与 `engines.dsh` 兼容性后执行 `--local-candidate` 直装，支持 `--restart`、`--no-launch`、`--skip-build`、`--app <path>`，无需提交或等待发版），或运行 `npm run link:local` 将 `dist/package` 以 `link:` 方式挂载到 `desktop` profile（后续改动只需 `npm run build` 并重启官方桌面）。
 
 插件安装使用所选官方桌面 `runtime/primary-runtime/dependencies/pnpm/bin/pnpm.mjs`（兼容旧版 `runtime/pnpm/bin` 下的 `pnpm.mjs` 或 `pnpm.cjs`），不借用系统 pnpm；失败证据保留隔离 profile 中最多四份包管理器日志的末尾以便定位入口变化或依赖下载错误。`npm run format` 统一格式（生成文件不经二次格式化）；`npm run package` 创建 DMG/EXE/ZIP 分发产物。
 

@@ -20,6 +20,7 @@ import { installCollaborationTools } from '../collaboration/host/tools.ts'
 import { installExternalCodex } from '../collaboration/host/external-codex.ts'
 import { DomainAgentPresetService } from '../collaboration/host/domain-agent-presets.ts'
 import { Config, minimaxCodeConfigChanged } from './config.ts'
+import { startSkillSync } from './skill-sync.ts'
 export { Config } from './config.ts'
 
 export const name = 'opl-suite'
@@ -49,6 +50,7 @@ export const inject = [
  * @returns Once local control and update services have started.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
+  startSkillSync(ctx)
   await ctx.plugin(gateway, structuredClone(config.gateway.get()) as gateway.OplGatewayConfig)
   await ctx.plugin(conversationStats)
   await ctx.plugin(GatewayModelsService)

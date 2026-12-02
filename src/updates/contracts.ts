@@ -88,6 +88,7 @@ export interface OplUpdateStatus {
   failure: OplUpdateFailure | null
   release: OplUpdateRelease | null
   pendingVersion: string | null
+  source?: 'registry' | 'suite'
   policy?: OplUpdatePolicy
   restart?: OplUpdateRestart | undefined
 }

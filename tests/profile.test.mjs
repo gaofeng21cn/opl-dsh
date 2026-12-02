@@ -35,6 +35,9 @@ async function runtime(
     installSuiteBundle = false,
     cordisPatch,
     removeContextAndReinstall = false,
+    registrySpec,
+    failRegistrySpec = false,
+    installSource,
   } = {},
 ) {
   const runtimeVersion = promotedTeam ? '0.2.2-rc.2' : officialVersion
@@ -131,6 +134,10 @@ export async function runPluginCommand(profile, args) {
     writeFileSync(file, JSON.stringify(manifest));
     return { exitCode: 0 };
   }
+  const failSpec = ${JSON.stringify(failRegistrySpec)};
+  if (failSpec && args.includes('--save-exact')) {
+    throw new Error('registry unavailable');
+  }
   writeFileSync(join(profile.dir, 'install-observation.json'), JSON.stringify({ profile: profile.profile, args }));
   const additions = ${JSON.stringify(installSuiteBundle ? ['@one-person-lab/dsh-opl'] : [])};
   if (additions.length) {
@@ -212,6 +219,8 @@ export async function withFileLock(file, operation, options) {
   }
   const env = { ...process.env, OPL_DSH_CLI_PROFILE: cliProfile }
   if (cliProfile === undefined) delete env.OPL_DSH_CLI_PROFILE
+  if (installSource !== undefined) env.OPL_SUITE_INSTALL_SOURCE = installSource
+  else delete env.OPL_SUITE_INSTALL_SOURCE
   delete env.ELECTRON_RUN_AS_NODE
   for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'])
     delete env[key]
@@ -224,6 +233,7 @@ export async function withFileLock(file, operation, options) {
         app,
         home,
         archive,
+        ...(registrySpec ? ['--registry-spec', registrySpec] : []),
         ...(defaultContext ? ['--default-context'] : []),
       ],
       {
@@ -567,4 +577,22 @@ test('desktop upgrade enables supported Computer Use once and preserves later op
     })
     assert.deepEqual(missingWinHelper.manifest, existing)
   }
+})
+
+test('registrySpec tries exact registry installation first, falls back to archive on failure, and honors OPL_SUITE_INSTALL_SOURCE=archive', async (t) => {
+  const spec = '@one-person-lab/dsh-opl@0.2.94'
+  const direct = await runtime(t, 'official-bundles', undefined, { registrySpec: spec })
+  assert.deepEqual(direct.install.args, ['add', '--save-exact', spec])
+
+  const fallback = await runtime(t, 'official-bundles', undefined, {
+    registrySpec: spec,
+    failRegistrySpec: true,
+  })
+  assert.deepEqual(fallback.install.args, ['add', fallback.archive])
+
+  const forcedArchive = await runtime(t, 'official-bundles', undefined, {
+    registrySpec: spec,
+    installSource: 'archive',
+  })
+  assert.deepEqual(forcedArchive.install.args, ['add', forcedArchive.archive])
 })

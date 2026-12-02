@@ -157,6 +157,14 @@ export function UpdatesSection({
                 {status.officialVersion}
               </dd>
             </div>
+            {status.source === 'registry' && (
+              <div>
+                <dt className={css.factLabel}>{t('updateChannel')}</dt>
+                <dd className={`${css.factValue} ${updatesCss.versionValue}`}>
+                  {t('channelRegistry')}
+                </dd>
+              </div>
+            )}
           </dl>
         )}
         {status?.localCandidate && <p className={css.notice}>{t('localCandidate')}</p>}
@@ -291,11 +299,12 @@ export function UpdatesSection({
                     {t(preparing ? 'preparing' : 'prepare')}
                   </Button>
                 )}
-                {!status?.localCandidate && (
-                  <Button variant="outline" disabled={!writable} onClick={() => void applyNow()}>
-                    {t(operation === 'apply' ? 'applying' : 'applyNow')}
-                  </Button>
-                )}
+                {!status?.localCandidate &&
+                  !(status?.source === 'registry' && pendingMatchesRelease) && (
+                    <Button variant="outline" disabled={!writable} onClick={() => void applyNow()}>
+                      {t(operation === 'apply' ? 'applying' : 'applyNow')}
+                    </Button>
+                  )}
               </>
             )}
           </div>
@@ -325,15 +334,17 @@ export function UpdatesSection({
                     ? 'pendingOutdated'
                     : status.localCandidate
                       ? 'candidatePending'
-                      : countdown !== null
-                        ? 'restartCountdown'
-                        : restart?.phase === 'waiting'
-                          ? 'restartWaiting'
-                          : restart?.phase === 'blocked'
-                            ? 'restartBlocked'
-                            : !release
-                              ? 'pendingUnchecked'
-                              : 'pending',
+                      : status.source === 'registry'
+                        ? 'registryPending'
+                        : countdown !== null
+                          ? 'restartCountdown'
+                          : restart?.phase === 'waiting'
+                            ? 'restartWaiting'
+                            : restart?.phase === 'blocked'
+                              ? 'restartBlocked'
+                              : !release
+                                ? 'pendingUnchecked'
+                                : 'pending',
                 {
                   version: status.pendingVersion,
                   latest: release?.version ?? '',

@@ -15,6 +15,7 @@ import {
 import type { OplUpdatePolicy, OplUpdateRelease, OplUpdateStatus } from '../contracts.ts'
 import { defaultUpdatePolicy, storedUpdatePolicy } from './idle.ts'
 import type {} from './runtime-admission.ts'
+import { createRegistryUpdater, registryBundleEnabled } from './registry-updater.ts'
 
 interface Installed extends InstalledUpdateIdentity {
   suiteRoot: string
@@ -107,7 +108,7 @@ async function readJson(file: string): Promise<unknown> {
 }
 
 /** The installed release owns its matching installer implementation. */
-export function updateOperations(ctx: Context): UpdateOperations {
+function suiteUpdateOperations(ctx: Context): UpdateOperations {
   let armed: string | undefined
   const installation = async (): Promise<Installed> => {
     const profile = dshHomePath()
@@ -133,7 +134,8 @@ export function updateOperations(ctx: Context): UpdateOperations {
   let versionCache: { key: string; version: string } | undefined
   const actualInstallation = async (): Promise<Installed> => {
     const receipt = await installation()
-    if (process.platform !== 'win32' && process.platform !== 'darwin') return receipt
+    if (process.platform !== 'win32' && process.platform !== 'darwin')
+      return { ...receipt, source: 'suite' }
     const archive = join(
       receipt.app,
       process.platform === 'win32' ? 'resources' : 'Contents/Resources',
@@ -143,7 +145,7 @@ export function updateOperations(ctx: Context): UpdateOperations {
     const key = [archive, file.ino, file.size, file.ctimeNs, file.mtimeNs].join(':')
     if (versionCache?.key !== key)
       versionCache = { key, version: (await updater(receipt)).readOfficialVersion(receipt.app) }
-    return { ...receipt, officialVersion: versionCache.version }
+    return { ...receipt, officialVersion: versionCache.version, source: 'suite' }
   }
   const desktop = async (
     installed: Installed,
@@ -304,5 +306,59 @@ export function updateOperations(ctx: Context): UpdateOperations {
       const installed = await installation()
       await (await updater(installed)).cancelPreparedUpdate(installed.suiteRoot)
     },
+  }
+}
+
+/** Prefer the official registry owner only for profiles saved from npm. */
+export function updateOperations(ctx: Context): UpdateOperations {
+  const suite = suiteUpdateOperations(ctx)
+  let selected: UpdateOperations | undefined
+  const choose = async (): Promise<UpdateOperations> => {
+    if (selected) return selected
+    const manager = (ctx as Context & { get?: (name: string) => unknown }).get?.(
+      'pluginManager',
+    ) as Parameters<typeof createRegistryUpdater>[0] | undefined
+    if (manager) {
+      try {
+        if ((await manager.listBundles()).some(registryBundleEnabled)) {
+          const registry = createRegistryUpdater(manager)
+          selected = {
+            ...suite,
+            ...registry,
+            armPending: async () => {},
+            preparedUpdateNeedsReplacement: async () => false,
+            handoff: async () => {
+              throw Error('插件已就绪，请重启官方桌面后生效')
+            },
+          }
+        }
+      } catch {
+        // A missing or unavailable official manager leaves the legacy Suite path active.
+      }
+    }
+    selected ??= suite
+    return selected
+  }
+  return {
+    installed: async () => (await choose()).installed(),
+    automatic: suite.automatic,
+    saveAutomatic: suite.saveAutomatic,
+    policy: () => suite.policy?.() ?? { ...defaultUpdatePolicy },
+    savePolicy: async (policy) => {
+      const operations = await choose()
+      if (!operations.savePolicy) throw new Error('Update settings are unavailable')
+      await operations.savePolicy(policy)
+    },
+    load: async () => (await choose()).load(),
+    save: async (status) => (await choose()).save(status),
+    discover: async (current, signal) => (await choose()).discover(current, signal),
+    pending: async () => (await choose()).pending(),
+    preparedUpdateNeedsReplacement: async () =>
+      (await choose()).preparedUpdateNeedsReplacement?.() ?? false,
+    armPending: async () => (await choose()).armPending?.(),
+    prepare: async (signal, expectedVersion) => (await choose()).prepare(signal, expectedVersion),
+    cancel: async () => (await choose()).cancel(),
+    inspect: async () => (await choose()).inspect?.() ?? 'desktop-unavailable',
+    handoff: async () => (await choose()).handoff?.(),
   }
 }
