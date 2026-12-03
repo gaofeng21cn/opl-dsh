@@ -2,14 +2,14 @@
 
 # OPL DSH
 
-[![Status: Frozen](https://img.shields.io/badge/Status-Frozen-64748B)](#project-status-frozen) [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE) [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D6)](#install) [![macOS arm64](https://img.shields.io/badge/macOS-arm64-000000)](#install) [![Linux](https://img.shields.io/badge/Linux-x64%20CLI%2FWeb-4B5563)](#install)
+[![Status: Archived](https://img.shields.io/badge/Status-Archived-64748B)](#project-status-frozen) [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE) [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D6)](#install) [![macOS arm64](https://img.shields.io/badge/macOS-arm64-000000)](#install) [![Linux](https://img.shields.io/badge/Linux-x64%20CLI%2FWeb-4B5563)](#install)
 
 <a id="project-status-frozen"></a>
 
 > [!IMPORTANT]
-> **Project Status: Frozen — Recommend migrating to [CrommaCode](https://cromma.ai/code) ([GitHub](https://github.com/CrommaAI/crommacode))**
+> **Project Status: Archived — Recommend migrating to [CrommaCode](https://cromma.ai/code) ([GitHub](https://github.com/CrommaAI/crommacode))**
 >
-> OPL DSH is frozen at reference baseline [`OPL DSH v0.2.97`](https://github.com/gaofeng21cn/opl-dsh/releases/tag/opl-dsh-v0.2.97) (paired with official DeepSeek Harness `0.2.3-alpha.3`). Only this final release is retained on GitHub Releases, with no planned feature updates, routine maintenance, or automated releases; the repository remains public and unarchived as a reference baseline.
+> OPL DSH is frozen at reference baseline [`OPL DSH v0.2.97`](https://github.com/gaofeng21cn/opl-dsh/releases/tag/opl-dsh-v0.2.97) (paired with official DeepSeek Harness `0.2.3-alpha.3`). Only this final release is retained on GitHub Releases, with no planned feature updates, routine maintenance, or automated releases; the repository is now archived as a read-only reference baseline.
 >
 > Because **[CrommaCode](https://cromma.ai/code)** provides a more mature desktop platform and multi-agent workflow across Claude Code, Codex, Gemini CLI, Cursor CLI, OpenCode, and more, we recommend using CrommaCode instead. The `v0.2.97` installers and documentation below remain available for reference.
 
